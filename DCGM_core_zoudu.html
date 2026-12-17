@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCGM Core 模块源码走读</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1d2733;
+      --muted: #536273;
+      --line: #d8e0e8;
+      --panel: #f3f6f9;
+      --accent: #76b900;
+      --blue: #1769aa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 38px 28px 64px;
+      color: var(--ink);
+      font: 16px/1.72 "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: #fff;
+    }
+    h1, h2, h3 { line-height: 1.3; }
+    h1 { margin-bottom: 8px; font-size: 2rem; }
+    h2 {
+      margin-top: 42px;
+      padding-bottom: 9px;
+      border-bottom: 2px solid var(--line);
+      font-size: 1.45rem;
+    }
+    h3 { margin-top: 26px; font-size: 1.1rem; }
+    p { margin: 12px 0; }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: var(--panel);
+      font: 0.92em Consolas, "Cascadia Code", monospace;
+      overflow-wrap: anywhere;
+    }
+    pre {
+      overflow-x: auto;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      line-height: 1.55;
+    }
+    pre code { padding: 0; background: transparent; }
+    table {
+      width: 100%;
+      margin: 16px 0;
+      border-collapse: collapse;
+    }
+    th, td {
+      padding: 9px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: var(--panel); }
+    .subtitle { color: var(--muted); }
+    .callout {
+      margin: 20px 0;
+      padding: 14px 18px;
+      border-left: 4px solid var(--accent);
+      background: #f6faef;
+    }
+    .flow {
+      margin: 18px 0;
+      padding: 15px 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfd;
+      font-family: Consolas, "Cascadia Code", monospace;
+      overflow-wrap: anywhere;
+    }
+    .flow div { padding: 2px 0; }
+    .flow .arrow { color: var(--accent); font-weight: 700; }
+    .small { color: var(--muted); font-size: 0.92rem; }
+    @media (max-width: 650px) {
+      body { padding: 24px 16px 44px; }
+      table { display: block; overflow-x: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DCGM Core 模块源码走读</h1>
+    <p class="subtitle">围绕 <code>modules/core</code> 目录，介绍类的功能、初始化和调用方式</p>
+  </header>
+
+  <section>
+    <h2>1. <code>modules/core</code> 目录里最主要的类</h2>
+    <p>这个目录目前主要只有一个核心实现类：</p>
+    <ul>
+      <li><a href="file:///D:/kaifa/DCGM/modules/core/DcgmModuleCore.h"><code>DcgmModuleCore.h</code></a></li>
+      <li><a href="file:///D:/kaifa/DCGM/modules/core/DcgmModuleCore.cpp"><code>DcgmModuleCore.cpp</code></a></li>
+    </ul>
+    <p>此外，理解 Core 时还要看它继承的模块基类：</p>
+    <ul>
+      <li><a href="file:///D:/kaifa/DCGM/modules/DcgmModule.h"><code>modules/DcgmModule.h</code></a>：声明抽象基类 <code>DcgmModule</code>，规定模块必须实现 <code>ProcessMessage</code>，并提供消息版本检查 <code>CheckVersion</code>、日志级别变更钩子等通用接口。该文件还定义模块分配、释放和消息处理回调类型，以及 <code>PassMessageToModule</code> 的声明。</li>
+      <li><a href="file:///D:/kaifa/DCGM/modules/DcgmModule.cpp"><code>modules/DcgmModule.cpp</code></a>：实现基类虚析构函数、<code>CheckVersion</code> 和 <code>PassMessageToModule</code>。其中 <code>PassMessageToModule</code> 调用具体模块的 <code>ProcessMessage</code>，并捕获异常，避免异常越过模块调用边界。</li>
+    </ul>
+    <p>简而言之，<code>DcgmModule</code> 定义所有模块共享的调用约定和基础保护；<code>DcgmModuleCore</code> 则实现 Core 模块自己的命令处理逻辑。</p>
+    <p><code>DcgmModuleCore</code> 继承自 <code>DcgmModule</code>，职责是：</p>
+    <ul>
+      <li>接收 Core 模块的子命令</li>
+      <li>管理设备实体组</li>
+      <li>读取 Cache Manager 中的字段值</li>
+      <li>查询拓扑、NVLink、MIG、Job、PID 等信息</li>
+      <li>将部分请求转发给 <code>DcgmGroupManager</code></li>
+      <li>处理模块状态、日志、健康状态等核心功能</li>
+    </ul>
+    <p>它的成员主要是：</p>
+    <pre><code>std::optional&lt;DcgmCacheManagerAnyPtr&gt; m_cacheManager;
+DcgmGroupManager *m_groupManager;
+dcgmModuleProcessMessage_f m_processMsgCB;</code></pre>
+    <p>含义：</p>
+    <ul>
+      <li><code>m_cacheManager</code>：字段数据缓存管理器，用于读取历史或实时采样</li>
+      <li><code>m_groupManager</code>：设备实体组管理器</li>
+      <li><code>m_processMsgCB</code>：模块消息处理回调，固定指向 <code>dcgm_core_process_message</code></li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>2. 构造和初始化</h2>
+    <p>构造函数位于 <code>DcgmModuleCore.cpp</code>：</p>
+    <pre><code>DcgmModuleCore::DcgmModuleCore()
+    : m_groupManager()
+    , m_processMsgCB(dcgm_core_process_message)
+{}</code></pre>
+    <p>构造时只初始化：</p>
+    <ul>
+      <li><code>m_groupManager</code> 为空指针</li>
+      <li>消息处理回调为 <code>dcgm_core_process_message</code></li>
+    </ul>
+    <p>缓存和组管理器是在之后补充初始化的。</p>
+    <h3>初始化缓存管理器</h3>
+    <pre><code>void DcgmModuleCore::Initialize(DcgmCacheManagerAnyPtr cm)
+{
+    m_cacheManager = std::move(cm);
+}</code></pre>
+    <p>对应 <code>DcgmModuleCore.cpp</code>。</p>
+    <h3>初始化组管理器</h3>
+    <pre><code>void DcgmModuleCore::SetGroupManager(DcgmGroupManager *gm)
+{
+    m_groupManager = gm;
+}</code></pre>
+    <p>对应 <code>DcgmModuleCore.cpp</code>。</p>
+    <p>这意味着一个完整的 <code>DcgmModuleCore</code> 必须同时具备：</p>
+    <pre><code>DcgmModuleCore
+    ├─ CacheManager
+    └─ GroupManager</code></pre>
+    <p>缺少其中任一个，相关功能可能无法正常运行。</p>
+  </section>
+
+  <section>
+    <h2>3. 全局静态 Core 对象如何建立</h2>
+    <p><code>DcgmHostEngineHandler</code> 内部创建了一个静态 Core 对象：</p>
+    <pre><code>static DcgmModuleCore mModuleCoreObj;</code></pre>
+    <p>定义在 <code>DcgmHostEngineHandler.h</code>。</p>
+    <p>创建和注册过程位于 <code>DcgmHostEngineHandler.cpp</code>：</p>
+    <pre><code>m_modules[DcgmModuleIdCore].status = DcgmModuleStatusLoaded;
+m_modules[DcgmModuleIdCore].ptr    = &amp;mModuleCoreObj;
+m_modules[DcgmModuleIdCore].msgCB  = mModuleCoreObj.GetMessageProcessingCallback();</code></pre>
+    <p>这里有一个重要特点：</p>
+    <ul>
+      <li>Core 模块不是动态加载的普通模块</li>
+      <li>它直接以对象指针注册到 Host Engine</li>
+      <li>因而没有动态库的 <code>dcgm_alloc_module_instance</code></li>
+      <li>消息回调直接指向 Core 模块自身的处理入口</li>
+    </ul>
+    <p>初始化顺序位于 <code>DcgmHostEngineHandler.cpp</code>：</p>
+    <pre><code>DcgmCacheManagerAnyPtr cacheManager = mpCacheManager.AsAnyPtr();
+
+mModuleCoreObj.Initialize(cacheManager);</code></pre>
+    <p>随后创建 <code>DcgmGroupManager</code>：</p>
+    <pre><code>mpGroupManager = new DcgmGroupManager(cacheManager, HostEngineHandler {}, false);
+mModuleCoreObj.SetGroupManager(mpGroupManager);</code></pre>
+    <p>对应 <code>DcgmHostEngineHandler.cpp</code>。</p>
+    <p>所以实际初始化顺序是：</p>
+    <pre><code>DcgmHostEngineHandler 初始化
+    │
+    ├─ 创建 DcgmCacheManager
+    │
+    ├─ 调用 mModuleCoreObj.Initialize(cacheManager)
+    │
+    ├─ 创建 DcgmGroupManager
+    │
+    └─ 调用 mModuleCoreObj.SetGroupManager(groupManager)</code></pre>
+  </section>
+
+  <section>
+    <h2>4. 消息如何被调用</h2>
+    <p>从外部调用到 Core 模块，大致经过以下链路：</p>
+    <pre><code>dcgmCreateGroup / dcgmWatchFields / dcgmGetLatestValues 等 API
+    │
+    DcgmApi.cpp
+    │
+    构造 dcgm_core_msg_xxx_t
+    │
+    dcgmModuleSendBlockingFixedRequest()
+    │
+    Host Engine 模块分发
+    │
+    SendModuleMessage(DcgmModuleIdCore, ...)
+    │
+    DcgmModuleCore::GetMessageProcessingCallback()
+    │
+    dcgm_core_process_message()
+    │
+    PassMessageToModule()
+    │
+    DcgmModuleCore::ProcessMessage()
+    │
+    对应的 ProcessXxx() 方法</code></pre>
+    <p>最核心的入口是 <code>DcgmModuleCore.cpp</code>：</p>
+    <pre><code>dcgmReturn_t DcgmModuleCore::ProcessMessage(
+    dcgm_module_command_header_t *moduleCommand)</code></pre>
+    <p>它首先检查：</p>
+    <ol>
+      <li><code>moduleCommand</code> 是否为空</li>
+      <li><code>moduleId</code> 是否确实是 <code>DcgmModuleIdCore</code></li>
+      <li>然后根据 <code>subCommand</code> 分发到具体处理函数</li>
+    </ol>
+    <p>例如：</p>
+    <pre><code>case DCGM_CORE_SR_CREATE_GROUP:
+    dcgmReturn = ProcessCreateGroup(...);
+    break;
+
+case DCGM_CORE_SR_GROUP_DESTROY:
+    dcgmReturn = ProcessGroupDestroy(...);
+    break;
+
+case DCGM_CORE_SR_ENTITIES_GET_LATEST_VALUES_V4:
+    dcgmReturn = ProcessEntitiesGetLatestValuesV4(...);
+    break;</code></pre>
+    <p>类似的分发覆盖了该目录头文件中声明的各种 Core 操作。</p>
+  </section>
+
+  <section>
+    <h2>5. <code>DcgmModuleCore</code> 当前主要功能分组</h2>
+    <table>
+      <thead><tr><th>功能类型</th><th>示例处理函数</th></tr></thead>
+      <tbody>
+        <tr><td>日志</td><td><code>ProcessSetLoggingSeverity</code></td></tr>
+        <tr><td>MIG</td><td><code>ProcessCreateMigEntity</code>、<code>ProcessDeleteMigEntity</code></td></tr>
+        <tr><td>设备状态</td><td><code>ProcessGetGpuStatus</code>、<code>ProcessGetAllDevices</code></td></tr>
+        <tr><td>实体组</td><td><code>ProcessCreateGroup</code>、<code>ProcessGroupDestroy</code></td></tr>
+        <tr><td>实体组成员</td><td><code>ProcessAddRemoveEntity</code></td></tr>
+        <tr><td>字段数据</td><td><code>ProcessWatchFieldValueV2</code>、<code>ProcessUnwatchFieldValue</code></td></tr>
+        <tr><td>最新字段值</td><td><code>ProcessEntitiesGetLatestValuesV4</code></td></tr>
+        <tr><td>缓存操作</td><td><code>ProcessEmptyCache</code>、<code>ProcessGetCacheManagerFieldInfo</code></td></tr>
+        <tr><td>Topology</td><td><code>ProcessGetTopology</code>、<code>ProcessSelectGpusByTopology</code></td></tr>
+        <tr><td>NVLink</td><td><code>ProcessGetNvLinkStatus</code>、<code>ProcessGetNvLinkP2PStatus</code></td></tr>
+        <tr><td>Field Group</td><td><code>ProcessFieldgroupOp</code></td></tr>
+        <tr><td>Job</td><td><code>ProcessJobStartStats</code>、<code>ProcessJobStopStats</code></td></tr>
+        <tr><td>PID</td><td><code>ProcessPidGetInfo</code></td></tr>
+        <tr><td>模块管理</td><td><code>ProcessModuleStatus</code>、<code>ProcessModuleDenylist</code></td></tr>
+        <tr><td>驱动加载状态</td><td><code>ProcessAttachDriver</code>、<code>ProcessDetachDriver</code></td></tr>
+        <tr><td>NVML 注入测试</td><td><code>ProcessNvmlInjectFieldValue</code> 等</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>6. 一个典型调用：创建实体组</h2>
+    <p>创建实体组调用链可以理解为：</p>
+    <pre><code>dcgmCreateGroup()
+    ↓
+构造 dcgm_core_msg_create_group_t
+    ↓
+Host Engine
+    ↓
+SendModuleMessage(DcgmModuleIdCore, ...)
+    ↓
+DcgmModuleCore::ProcessMessage()
+    ↓
+DcgmModuleCore::ProcessCreateGroup()
+    ↓
+DcgmGroupManager::AddNewGroup()</code></pre>
+    <p><code>ProcessCreateGroup()</code> 的核心逻辑位于 <code>DcgmModuleCore.cpp</code>：</p>
+    <pre><code>ret = m_groupManager-&gt;AddNewGroup(
+    connectionId,
+    std::move(groupName),
+    msg.cg.groupType,
+    &amp;groupId);</code></pre>
+    <p>随后将新组 ID 写回消息：</p>
+    <pre><code>msg.cg.newGroupId = groupId;
+msg.cg.cmdRet     = DCGM_ST_OK;</code></pre>
+  </section>
+
+  <section>
+    <h2>7. 一个典型调用：读取最新字段值</h2>
+    <p>读取字段值会同时用到组管理器和缓存管理器：</p>
+    <pre><code>请求 latest values
+    │
+DcgmModuleCore::ProcessEntitiesGetLatestValuesImpl
+    │
+没有指定实体：通过 GroupManager 获得组内实体
+    │
+没有指定字段：通过 FieldGroupManager 获得字段列表
+    │
+缓存管理器读取最新采样
+    │
+结果序列化到 DcgmFvBuffer
+    │
+复制回请求消息</code></pre>
+    <p>核心逻辑位于 <code>DcgmModuleCore.cpp</code>。</p>
+    <p>你目前可以先重点理解三条主线：</p>
+    <ol>
+      <li><strong>消息分发</strong>：<code>ProcessMessage</code></li>
+      <li><strong>组管理</strong>：<code>ProcessCreateGroup / ProcessAddRemoveEntity</code></li>
+      <li><strong>缓存读取</strong>：<code>ProcessEntitiesGetLatestValuesImpl</code></li>
+    </ol>
+    <p>下一步建议先深入 <code>DcgmGroupManager</code> 的对象结构、默认组创建、组与实体映射以及连接销毁后的清理逻辑。</p>
+  </section>
+</body>
+</html>
