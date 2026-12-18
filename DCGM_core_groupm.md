@@ -1,163 +1,5 @@
-我会重新按“功能说明 → 对应源码片段 → 文件位置”组织，前面提到的初始化、默认组、成员增删、查询、连接清理和 Core 调用都会给出可对照的代码。
 
-读取 ，行 50 到 145
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.h",
-  "view_range": [
-    50,
-    145
-  ]
-}
-
-读取 ，行 230 到 390
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.h",
-  "view_range": [
-    230,
-    390
-  ]
-}
-
-读取 ，行 25 到 115
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.inl",
-  "view_range": [
-    25,
-    115
-  ]
-}
-
-读取 ，行 245 到 355
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.inl",
-  "view_range": [
-    245,
-    355
-  ]
-}
-
-读取 ，行 495 到 610
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\modules\\core\\DcgmModuleCore.cpp",
-  "view_range": [
-    495,
-    610
-  ]
-}
-
-读取 ，行 2638 到 2670
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmHostEngineHandler.cpp",
-  "view_range": [
-    2638,
-    2670
-  ]
-}
-
-读取 ，行 425 到 510
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.inl",
-  "view_range": [
-    425,
-    510
-  ]
-}
-
-读取 ，行 575 到 650
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.inl",
-  "view_range": [
-    575,
-    650
-  ]
-}
-
-读取 ，行 647 到 710
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.inl",
-  "view_range": [
-    647,
-    710
-  ]
-}
-
-读取 ，行 750 到 785
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.inl",
-  "view_range": [
-    750,
-    785
-  ]
-}
-
-读取 ，行 1405 到 1428
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmHostEngineHandler.cpp",
-  "view_range": [
-    1405,
-    1428
-  ]
-}
-
-读取 ，行 1847 到 1868
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmHostEngineHandler.cpp",
-  "view_range": [
-    1847,
-    1868
-  ]
-}
-
-搜索 `class DcgmGroupManager|class DcgmGroupInfo|enum class DcgmGroupOption|dcgmRet...`
-
-搜索 `CreateDefaultGroups\(|AddNewGroup\(|RemoveGroup\(|GetGroupEntities\(|AddEntit...`
-
-搜索 `ProcessCreateGroup\(|ProcessAddRemoveEntity\(|ProcessGroupDestroy\(|ProcessGr...`
-
-搜索 `DcgmGroupManager.cpp|template class impl::DcgmGroupManager|mpGroupManager = n...`
-
-读取 ，行 365 到 410
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.inl",
-  "view_range": [
-    365,
-    410
-  ]
-}
-
-读取 ，行 667 到 725
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.inl",
-  "view_range": [
-    667,
-    725
-  ]
-}
-
-读取 ，行 318 到 430
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.h",
-  "view_range": [
-    318,
-    430
-  ]
-}
-
-读取 
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\dcgmlib\\src\\DcgmGroupManager.cpp"
-}
-
-读取 ，行 60 到 88
-Completed with input: {
-  "path": "D:\\kaifa\\DCGM\\modules\\core\\DcgmModuleCore.cpp",
-  "view_range": [
-    60,
-    88
-  ]
-}
-
-下面按“**它负责什么 → 文件怎么分工 → Host Engine 如何初始化 → Core 怎么调用 → 组如何清理**”重新说明。每个流程都附上源码片段和可点击的位置，方便你边看边对照。
+下面按“**它负责什么 → 文件怎么分工 → Host Engine 如何初始化 → Core 怎么调用 → 组如何清理**”重新说明。每个流程都附上源码片段和代码的位置，方便你边看边对照。
 
 ## 1. `DcgmGroupManager` 的职责和数据结构
 
@@ -511,7 +353,7 @@ for (unsigned int id = 0; id < DcgmModuleIdCount; id++)
 
 ## 建议先对照的调用链
 
-如果想按顺序自己读代码，建议从这几处开始：
+如果想要自己阅读代码，建议从这几处开始：
 
 1. **接口和数据结构**：`DcgmGroupManager.h:67`
 2. **管理器创建与默认组**：`DcgmGroupManager.inl:29`、`DcgmGroupManager.inl:89`
@@ -520,3 +362,5 @@ for (unsigned int id = 0; id < DcgmModuleIdCount; id++)
 5. **断开连接清理**：`DcgmHostEngineHandler.cpp:1406`
 
 一个实现细节：当前 `GetAllGroupIds()` 的 `connectionId` 参数在实现中没有使用，函数会遍历组映射返回所有组 ID。`DcgmGroupManager.inl:603`
+
+下一步是 CacheManager 的 介绍

@@ -313,13 +313,13 @@ DcgmModuleCore::ProcessEntitiesGetLatestValuesImpl
     │
 复制回请求消息</code></pre>
     <p>核心逻辑位于 <code>DcgmModuleCore.cpp</code>。</p>
-    <p>你目前可以先重点理解三条主线：</p>
+    <p>可以先重点理解三条主线：</p>
     <ol>
       <li><strong>消息分发</strong>：<code>ProcessMessage</code></li>
       <li><strong>组管理</strong>：<code>ProcessCreateGroup / ProcessAddRemoveEntity</code></li>
       <li><strong>缓存读取</strong>：<code>ProcessEntitiesGetLatestValuesImpl</code></li>
     </ol>
-    <p>下一步建议先深入 <code>DcgmGroupManager</code> 的对象结构、默认组创建、组与实体映射以及连接销毁后的清理逻辑。</p>
+    <p>下一步理解 <code>DcgmGroupManager</code> 的对象结构、默认组创建、组与实体映射以及连接销毁后的清理逻辑。</p>
   </section>
 </body>
 </html>
