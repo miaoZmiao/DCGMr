@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCGM Core 业务架构图</title>
+  <style>
+    :root {
+      --ink:#18212b;
+      --muted:#5d6b79;
+      --line:#d9e1e8;
+      --panel:#f4f7fa;
+      --green:#76b900;
+      --blue:#1769aa;
+      --orange:#d67a18;
+      --purple:#7357b7;
+      --red:#bd3c3c;
+    }
+    * { box-sizing:border-box; }
+    body {
+      max-width:1180px;
+      margin:0 auto;
+      padding:38px 28px 70px;
+      color:var(--ink);
+      background:#fff;
+      font:16px/1.68 "Segoe UI","Microsoft YaHei",sans-serif;
+    }
+    h1,h2,h3 { line-height:1.28; }
+    h1 { font-size:2rem; margin:0 0 8px; }
+    h2 {
+      margin-top:44px;
+      padding-bottom:9px;
+      border-bottom:2px solid var(--line);
+      font-size:1.48rem;
+    }
+    h3 { margin:24px 0 8px; font-size:1.12rem; }
+    p { margin:10px 0; }
+    a { color:var(--blue); text-decoration:none; }
+    a:hover { text-decoration:underline; }
+    code {
+      font:0.92em Consolas,"Cascadia Code",monospace;
+      padding:2px 5px;
+      border-radius:4px;
+      background:var(--panel);
+    }
+    table {
+      width:100%;
+      border-collapse:collapse;
+      margin:16px 0;
+    }
+    th,td {
+      border:1px solid var(--line);
+      padding:9px 11px;
+      vertical-align:top;
+      text-align:left;
+    }
+    th { background:var(--panel); }
+    .subtitle { color:var(--muted); }
+    .small { color:var(--muted); font-size:.92rem; }
+    .notice {
+      margin:18px 0;
+      padding:14px 18px;
+      border-left:4px solid var(--green);
+      background:#f6faef;
+    }
+    .diagram {
+      margin:18px 0;
+      border:1px solid var(--line);
+      border-radius:10px;
+      background:#fbfcfd;
+      padding:14px;
+      overflow-x:auto;
+    }
+    .diagram svg { display:block; min-width:820px; width:100%; height:auto; }
+    .legend {
+      display:flex;
+      flex-wrap:wrap;
+      gap:12px 24px;
+      margin:12px 0;
+      color:var(--muted);
+      font-size:.9rem;
+    }
+    .key {
+      display:inline-block;
+      width:12px;
+      height:12px;
+      margin-right:6px;
+      border-radius:3px;
+      vertical-align:-1px;
+    }
+    .cards {
+      display:grid;
+      grid-template-columns:repeat(3,minmax(0,1fr));
+      gap:14px;
+      margin:16px 0;
+    }
+    .card {
+      border:1px solid var(--line);
+      border-top-width:4px;
+      border-radius:8px;
+      padding:14px;
+      background:#fff;
+    }
+    .card h3 { margin-top:2px; }
+    .card.green { border-top-color:var(--green); }
+    .card.blue { border-top-color:var(--blue); }
+    .card.orange { border-top-color:var(--orange); }
+    .card.purple { border-top-color:var(--purple); }
+    .card.red { border-top-color:var(--red); }
+    .links { margin:0; padding-left:20px; }
+    @media (max-width:760px) {
+      body { padding:24px 14px 44px; }
+      .cards { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DCGM Core 业务架构图</h1>
+    <p class="subtitle">围绕 <code>DcgmModuleCore</code> 的职责边界、业务能力、初始化关系和关键业务流</p>
+  </header>
+
+  <section>
+    <h2>1. 文档定位与阅读结论</h2>
+    <p>本页用于向架构、产品和开发人员说明系统“做什么、由谁负责、信息如何流动”。具体类字段、接口参数和缓存配额等代码细节继续由现有 Markdown 字典记录，本页不重复展开代码。</p>
+    <div class="notice">
+      <strong>核心结论：</strong><code>DcgmModuleCore</code> 是 DCGM Host Engine 的常驻核心业务入口，不是数据采集器和不等同于缓存器。它负责接收 Core 子请求、校验协议版本、编排内部管理器、并把结果组装回响应。
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 系统上下文图</h2>
+    <div class="diagram" role="img" aria-label="DcgmModuleCore 系统上下文图">
+      <svg viewBox="0 0 1040 520" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L9,3 z" fill="#536273"/>
+          </marker>
+        </defs>
+        <style>
+          .box{rx:10;stroke:#9aa8b5;stroke-width:1.5}
+          .title{font:bold 15px Segoe UI,Microsoft YaHei}
+          .text{font:13px Segoe UI,Microsoft YaHei}
+          .edge{stroke:#536273;stroke-width:2;fill:none;marker-end:url(#arrow)}
+          .dash{stroke-dasharray:6 5}
+        </style>
+        <rect x="30" y="35" width="165" height="90" class="box" fill="#edf4fb"/>
+        <text x="112" y="70" text-anchor="middle" class="title">DCGM 客户端 / 工具</text>
+        <text x="112" y="94" text-anchor="middle" class="text">dcgmi / API / 外部服务</text>
+
+        <rect x="250" y="35" width="180" height="90" class="box" fill="#eaf4df"/>
+        <text x="340" y="70" text-anchor="middle" class="title">DcgmApi / Protocol</text>
+        <text x="340" y="94" text-anchor="middle" class="text">构造 Core 请求、版本协商</text>
+
+        <rect x="485" y="35" width="220" height="90" class="box" fill="#fff5df"/>
+        <text x="595" y="70" text-anchor="middle" class="title">DcgmHostEngineHandler</text>
+        <text x="595" y="94" text-anchor="middle" class="text">模块路由 · 连接与生命周期</text>
+
+        <rect x="760" y="35" width="220" height="90" class="box" fill="#f2edff"/>
+        <text x="870" y="70" text-anchor="middle" class="title">DcgmModuleCore</text>
+        <text x="870" y="94" text-anchor="middle" class="text">静态对象 · 模块 ID 0 · 常驻</text>
+        <text x="870" y="113" text-anchor="middle" class="text">denylist 明确拒绝</text>
+
+        <path d="M195 80 L250 80" class="edge"/>
+        <path d="M430 80 L485 80" class="edge"/>
+        <path d="M705 80 L760 80" class="edge"/>
+
+        <rect x="430" y="205" width="180" height="90" class="box" fill="#eef7fb"/>
+        <text x="520" y="240" text-anchor="middle" class="title">DcgmGroupManager</text>
+        <text x="520" y="264" text-anchor="middle" class="text">实体组、实体成员、默认组</text>
+
+        <rect x="650" y="205" width="180" height="90" class="box" fill="#eef7fb"/>
+        <text x="740" y="240" text-anchor="middle" class="title">DcgmCacheManager</text>
+        <text x="740" y="264" text-anchor="middle" class="text">字段 Watch、采集、时序缓存</text>
+
+        <rect x="870" y="205" width="150" height="90" class="box" fill="#eef7fb"/>
+        <text x="945" y="240" text-anchor="middle" class="title">其他管理器</text>
+        <text x="945" y="264" text-anchor="middle" class="text">Field / Accounting / MIG</text>
+
+        <rect x="650" y="365" width="180" height="90" class="box" fill="#fff0ed"/>
+        <text x="740" y="400" text-anchor="middle" class="title">NVML / 驱动</text>
+        <text x="740" y="424" text-anchor="middle" class="text">当前 GPU 路径：NVML</text>
+
+        <rect x="430" y="365" width="180" height="90" class="box" fill="#fff0ed"/>
+        <text x="520" y="400" text-anchor="middle" class="title">NvSwitch / Profiling</text>
+        <text x="520" y="424" text-anchor="middle" class="text">通过模块子请求协作</text>
+
+        <rect x="870" y="365" width="150" height="90" class="box" fill="#fff0ed"/>
+        <text x="945" y="400" text-anchor="middle" class="title">Sysmon / Health</text>
+        <text x="945" y="424" text-anchor="middle" class="text">CPU、模块健康与状态</text>
+
+        <path d="M820 125 L520 205" class="edge"/>
+        <path d="M870 125 L740 205" class="edge"/>
+        <path d="M920 125 L945 205" class="edge"/>
+        <path d="M740 295 L740 365" class="edge"/>
+        <path d="M650 250 L610 250" class="edge dash"/>
+        <path d="M820 250 L870 250" class="edge dash"/>
+        <path d="M820 125 L520 365" class="edge dash"/>
+        <path d="M920 125 L945 365" class="edge dash"/>
+      </svg>
+    </div>
+    <h3>Core 成员与外部依赖绑定</h3>
+    <table>
+      <thead><tr><th>Core 成员</th><th>初始化来源 / 绑定方式</th><th>架构职责</th></tr></thead>
+      <tbody>
+        <tr><td><code>m_cacheManager</code></td><td>Host Engine 持有真实 <code>DcgmCacheManager</code>，通过 <code>AsAnyPtr()</code> 将非拥有型类型擦除接口传给 <code>Initialize()</code>。</td><td>访问字段 Watch、采集、缓存及 GPU 状态等能力；不意味着底层硬件接口已跨厂商抽象。</td></tr>
+        <tr><td><code>m_groupManager</code></td><td>Host Engine 创建 <code>DcgmGroupManager</code>，通过 <code>SetGroupManager()</code> 注入。</td><td>Core 解析组请求并编排实体组操作；组成员状态由 Group Manager 管理。</td></tr>
+        <tr><td><code>m_processMsgCB</code></td><td>构造时绑定 <code>dcgm_core_process_message</code>，再写入 Host Engine 模块表的 <code>msgCB</code>。</td><td>连接通用模块路由与 Core 的 <code>ProcessMessage()</code> 入口。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>3. Core 的业务能力地图</h2>
+    <div class="cards">
+      <div class="card green">
+        <h3>实体与分组</h3>
+        <p>创建、查询、销毁实体组；添加、移除成员；解析默认组别名；建立组与连接的生命周期关系。</p>
+        <p class="small">核心类：<code>DcgmGroupManager</code>、<code>DcgmGroupInfo</code></p>
+      </div>
+      <div class="card blue">
+        <h3>字段数据与缓存</h3>
+        <p>建立或取消字段 Watch；强制采集；查询最新值、实时值、历史值；清空缓存；汇总字段数据。</p>
+        <p class="small">核心类：<code>DcgmCacheManager</code>、<code>DcgmWatchTable</code></p>
+      </div>
+      <div class="card orange">
+        <h3>设备与拓扑</h3>
+        <p>查询 GPU 状态、GPU 列表、芯片架构、MIG 层级、拓扑亲和性；查询或设置 NVLink 状态。</p>
+        <p class="small">数据来源：Cache Manager、Host Engine、NvSwitch 模块</p>
+      </div>
+      <div class="card purple">
+        <h3>Field Group 与 Job/PID</h3>
+        <p>维护字段组合；查询字段摘要；获取进程和 PID 信息；支持 Job 统计生命周期。</p>
+        <p class="small">核心协作：<code>DcgmFieldGroupManager</code>、<code>DcgmHostEngineHandler</code>（Job 记录）、<code>DcgmAccountingManager</code>（进程统计）</p>
+      </div>
+      <div class="card red">
+        <h3>模块与运行状态</h3>
+        <p>查询模块状态、健康状态、环境信息；模块禁用、可重载标记；暂停、恢复和驱动重新绑定。</p>
+        <p class="small">核心协作：<code>DcgmHostEngineHandler</code></p>
+      </div>
+      <div class="card green">
+        <h3>MIG / 注入与诊断</h3>
+        <p>创建或删除 MIG 实体；查询 MIG Profile；在编译支持注入功能时提供测试/诊断接口。</p>
+        <p class="small">核心协作：<code>DcgmMigManager</code>、Injection Manager</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. 初始化与生命周期图</h2>
+    <div class="diagram" role="img" aria-label="DcgmModuleCore 初始化和生命周期流程">
+      <svg viewBox="0 0 1040 390" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L9,3 z" fill="#536273"/>
+          </marker>
+        </defs>
+        <style>
+          .b{rx:8;stroke:#9aa8b5;stroke-width:1.4}.t{font:bold 14px Segoe UI,Microsoft YaHei}.d{font:12px Segoe UI,Microsoft YaHei}.e{stroke:#536273;stroke-width:2;fill:none;marker-end:url(#arrow2)}
+        </style>
+        <rect x="20" y="40" width="170" height="82" class="b" fill="#edf4fb"/>
+        <text x="105" y="73" text-anchor="middle" class="t">Host Engine 初始化</text>
+        <text x="105" y="97" text-anchor="middle" class="d">静态注册 Core（ID 0）</text>
+
+        <rect x="215" y="40" width="170" height="82" class="b" fill="#eef7fb"/>
+        <text x="300" y="73" text-anchor="middle" class="t">创建 Cache Manager</text>
+        <text x="300" y="97" text-anchor="middle" class="d">Host Engine 持有真实对象</text>
+
+        <rect x="410" y="40" width="170" height="82" class="b" fill="#eaf4df"/>
+        <text x="495" y="73" text-anchor="middle" class="t">Core.Initialize()</text>
+        <text x="495" y="97" text-anchor="middle" class="d">注入 CacheManagerAnyPtr</text>
+
+        <rect x="605" y="40" width="170" height="82" class="b" fill="#eef7fb"/>
+        <text x="690" y="73" text-anchor="middle" class="t">Cache Manager Init</text>
+        <text x="690" y="97" text-anchor="middle" class="d">完成采集器基础初始化</text>
+
+        <rect x="800" y="40" width="220" height="82" class="b" fill="#fff5df"/>
+        <text x="910" y="73" text-anchor="middle" class="t">创建 Group Manager</text>
+        <text x="910" y="97" text-anchor="middle" class="d">false：暂不建默认组</text>
+
+        <path d="M190 81 L215 81" class="e"/>
+        <path d="M385 81 L410 81" class="e"/>
+        <path d="M580 81 L605 81" class="e"/>
+        <path d="M775 81 L800 81" class="e"/>
+
+        <rect x="800" y="180" width="220" height="82" class="b" fill="#fff5df"/>
+        <text x="910" y="213" text-anchor="middle" class="t">绑定管理器与回调</text>
+        <text x="910" y="237" text-anchor="middle" class="d">SetGroupManager / callbacks</text>
+
+        <rect x="560" y="180" width="200" height="82" class="b" fill="#fff5df"/>
+        <text x="660" y="213" text-anchor="middle" class="t">CreateDefaultGroups</text>
+        <text x="660" y="237" text-anchor="middle" class="d">回调环境就绪后执行</text>
+
+        <rect x="320" y="180" width="200" height="82" class="b" fill="#eef7fb"/>
+        <text x="420" y="213" text-anchor="middle" class="t">WatchHostEngineFields</text>
+        <text x="420" y="237" text-anchor="middle" class="d">注册内部字段 Watch</text>
+
+        <rect x="80" y="180" width="200" height="82" class="b" fill="#eef7fb"/>
+        <text x="180" y="213" text-anchor="middle" class="t">Cache Manager Start</text>
+        <text x="180" y="237" text-anchor="middle" class="d">启动线程并首轮更新</text>
+
+        <rect x="80" y="305" width="200" height="65" class="b" fill="#edf4fb"/>
+        <text x="180" y="336" text-anchor="middle" class="t">运行态服务</text>
+        <text x="180" y="357" text-anchor="middle" class="d">接受请求、发布事件</text>
+
+        <path d="M910 122 L910 180" class="e"/>
+        <path d="M800 221 L760 221" class="e"/>
+        <path d="M560 221 L520 221" class="e"/>
+        <path d="M320 221 L280 221" class="e"/>
+        <path d="M180 262 L180 305" class="e"/>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 请求处理主链路</h2>
+    <div class="diagram" role="img" aria-label="DcgmModuleCore 请求处理主链路">
+      <svg viewBox="0 0 1040 300" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow3" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L9,3 z" fill="#536273"/>
+          </marker>
+        </defs>
+        <style>
+          .b{rx:8;stroke:#9aa8b5;stroke-width:1.4}.t{font:bold 13px Segoe UI,Microsoft YaHei}.d{font:12px Segoe UI,Microsoft YaHei}.e{stroke:#536273;stroke-width:2;fill:none;marker-end:url(#arrow3)}
+        </style>
+        <rect x="20" y="45" width="145" height="100" class="b" fill="#edf4fb"/>
+        <text x="92" y="78" text-anchor="middle" class="t">客户端 / API</text>
+        <text x="92" y="102" text-anchor="middle" class="d">构造 Core 消息</text>
+        <text x="92" y="122" text-anchor="middle" class="d">moduleId / payload</text>
+
+        <rect x="185" y="45" width="145" height="100" class="b" fill="#fff5df"/>
+        <text x="257" y="78" text-anchor="middle" class="t">ProcessModuleCommand</text>
+        <text x="257" y="102" text-anchor="middle" class="d">检查模块状态</text>
+        <text x="257" y="122" text-anchor="middle" class="d">确定分发目标</text>
+
+        <rect x="350" y="45" width="145" height="100" class="b" fill="#fff5df"/>
+        <text x="422" y="78" text-anchor="middle" class="t">SendModuleMessage</text>
+        <text x="422" y="102" text-anchor="middle" class="d">调用模块表</text>
+        <text x="422" y="122" text-anchor="middle" class="d">中的 msgCB</text>
+
+        <rect x="515" y="45" width="165" height="100" class="b" fill="#f2edff"/>
+        <text x="597" y="78" text-anchor="middle" class="t">Core 消息回调</text>
+        <text x="597" y="102" text-anchor="middle" class="d">dcgm_core_process_message</text>
+        <text x="597" y="122" text-anchor="middle" class="d">C ABI 入口</text>
+
+        <rect x="700" y="45" width="145" height="100" class="b" fill="#f2edff"/>
+        <text x="772" y="78" text-anchor="middle" class="t">PassMessageToModule</text>
+        <text x="772" y="102" text-anchor="middle" class="d">异常保护包装</text>
+        <text x="772" y="122" text-anchor="middle" class="d">再调虚函数</text>
+
+        <rect x="865" y="45" width="155" height="100" class="b" fill="#f2edff"/>
+        <text x="942" y="78" text-anchor="middle" class="t">Core::ProcessMessage</text>
+        <text x="942" y="102" text-anchor="middle" class="d">检查 moduleId</text>
+        <text x="942" y="122" text-anchor="middle" class="d">按 subcommand 分发</text>
+
+        <rect x="760" y="190" width="250" height="74" class="b" fill="#eef7fb"/>
+        <text x="885" y="218" text-anchor="middle" class="t">ProcessXxx 业务处理</text>
+        <text x="885" y="241" text-anchor="middle" class="d">调用管理器 / 转发专业模块</text>
+
+        <rect x="475" y="190" width="220" height="74" class="b" fill="#eaf4df"/>
+        <text x="585" y="218" text-anchor="middle" class="t">组装 Core 响应</text>
+        <text x="585" y="241" text-anchor="middle" class="d">外层状态、cmdRet、payload</text>
+
+        <rect x="170" y="190" width="220" height="74" class="b" fill="#edf4fb"/>
+        <text x="280" y="218" text-anchor="middle" class="t">Host Engine 返回响应</text>
+        <text x="280" y="241" text-anchor="middle" class="d">回到 API / 客户端</text>
+
+        <path d="M165 95 L185 95" class="e"/>
+        <path d="M330 95 L350 95" class="e"/>
+        <path d="M495 95 L515 95" class="e"/>
+        <path d="M680 95 L700 95" class="e"/>
+        <path d="M845 95 L865 95" class="e"/>
+        <path d="M942 145 L942 190" class="e"/>
+        <path d="M760 227 L695 227" class="e"/>
+        <path d="M475 227 L390 227" class="e"/>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>6. 五条主业务流</h2>
+
+    <h3>6.1 创建实体组</h3>
+    <div class="diagram" role="img" aria-label="创建实体组业务流">
+      <svg viewBox="0 0 1040 190" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow4" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536273"/></marker></defs>
+        <style>.b{rx:8;stroke:#9aa8b5;stroke-width:1.4}.t{font:bold 13px Segoe UI,Microsoft YaHei}.d{font:12px Segoe UI,Microsoft YaHei}.e{stroke:#536273;stroke-width:2;fill:none;marker-end:url(#arrow4)}</style>
+        <rect x="20" y="55" width="180" height="75" class="b" fill="#edf4fb"/><text x="110" y="88" text-anchor="middle" class="t">客户端创建组</text><text x="110" y="112" text-anchor="middle" class="d">组名、组类型、连接</text>
+        <rect x="240" y="55" width="180" height="75" class="b" fill="#f2edff"/><text x="330" y="88" text-anchor="middle" class="t">Core 创建处理</text><text x="330" y="112" text-anchor="middle" class="d">检查版本和持久化策略</text>
+        <rect x="460" y="55" width="180" height="75" class="b" fill="#eef7fb"/><text x="550" y="88" text-anchor="middle" class="t">Group Manager</text><text x="550" y="112" text-anchor="middle" class="d">分配组 ID、按类型填充成员</text>
+        <rect x="680" y="55" width="180" height="75" class="b" fill="#eef7fb"/><text x="770" y="88" text-anchor="middle" class="t">GroupInfo</text><text x="770" y="112" text-anchor="middle" class="d">保存名称、连接、实体列表</text>
+        <rect x="900" y="55" width="120" height="75" class="b" fill="#eaf4df"/><text x="960" y="88" text-anchor="middle" class="t">返回</text><text x="960" y="112" text-anchor="middle" class="d">groupId / cmdRet</text>
+        <path d="M200 92 L240 92" class="e"/><path d="M420 92 L460 92" class="e"/><path d="M640 92 L680 92" class="e"/><path d="M860 92 L900 92" class="e"/>
+      </svg>
+    </div>
+
+    <h3>6.2 查询字段值</h3>
+    <div class="diagram" role="img" aria-label="字段值查询业务流">
+      <svg viewBox="0 0 1040 190" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow5" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536273"/></marker></defs>
+        <style>.b{rx:8;stroke:#9aa8b5;stroke-width:1.4}.t{font:bold 13px Segoe UI,Microsoft YaHei}.d{font:12px Segoe UI,Microsoft YaHei}.e{stroke:#536273;stroke-width:2;fill:none;marker-end:url(#arrow5)}</style>
+        <rect x="20" y="55" width="150" height="75" class="b" fill="#edf4fb"/><text x="95" y="88" text-anchor="middle" class="t">查询实体和字段</text><text x="95" y="112" text-anchor="middle" class="d">组或实体、字段或字段组</text>
+        <rect x="215" y="55" width="150" height="75" class="b" fill="#f2edff"/><text x="290" y="88" text-anchor="middle" class="t">Core 解析范围</text><text x="290" y="112" text-anchor="middle" class="d">版本、容量、标志校验</text>
+        <rect x="410" y="55" width="150" height="75" class="b" fill="#eef7fb"/><text x="485" y="88" text-anchor="middle" class="t">解析为实体列表</text><text x="485" y="112" text-anchor="middle" class="d">Group / FieldGroup Manager</text>
+        <rect x="605" y="55" width="150" height="75" class="b" fill="#eef7fb"/><text x="680" y="88" text-anchor="middle" class="t">Cache Manager</text><text x="680" y="112" text-anchor="middle" class="d">缓存值或实时采集值</text>
+        <rect x="800" y="55" width="220" height="75" class="b" fill="#eaf4df"/><text x="910" y="88" text-anchor="middle" class="t">序列化响应</text><text x="910" y="112" text-anchor="middle" class="d">DcgmFvBuffer → Core 响应消息</text>
+        <path d="M170 92 L215 92" class="e"/><path d="M365 92 L410 92" class="e"/><path d="M560 92 L605 92" class="e"/><path d="M755 92 L800 92" class="e"/>
+      </svg>
+    </div>
+
+    <h3>6.3 建立字段监控</h3>
+    <p>客户端 Watch 注册后，Core 将连接与 Watcher 绑定，Cache Manager 建立实体字段时序并按频率采集；数据更新可通过订阅事件推送或等待下一次查询。</p>
+
+    <h3>6.4 断开连接清理</h3>
+    <p>Host Engine 接到连接断开通知后，依次清理 Group、Field Group、Cache Watch，再向已加载模块广播断连消息。由连接创建且未设置持久化的实体组会自动删除，并通过组删除事件通知各模块。Cache Manager 断连清理移除该连接的 Watch 时使用 <code>clearCache=false</code>，因此“清 Watch”不等于立即清空所有样本。</p>
+    <div class="diagram" role="img" aria-label="客户端断连与 Host Engine 重启的状态边界">
+      <svg viewBox="0 0 1040 255" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrowLife" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536273"/></marker></defs>
+        <style>.b{rx:8;stroke:#9aa8b5;stroke-width:1.4}.t{font:bold 13px Segoe UI,Microsoft YaHei}.d{font:12px Segoe UI,Microsoft YaHei}.e{stroke:#536273;stroke-width:2;fill:none;marker-end:url(#arrowLife)}</style>
+        <text x="20" y="24" class="t">客户端断开（Host Engine 仍运行）</text>
+        <rect x="20" y="38" width="220" height="65" class="b" fill="#edf4fb"/><text x="130" y="65" text-anchor="middle" class="t">连接断开事件</text><text x="130" y="87" text-anchor="middle" class="d">OnConnectionRemove</text>
+        <rect x="280" y="38" width="220" height="65" class="b" fill="#eef7fb"/><text x="390" y="65" text-anchor="middle" class="t">Group / Field Group</text><text x="390" y="87" text-anchor="middle" class="d">按归属与持久化策略清理</text>
+        <rect x="540" y="38" width="220" height="65" class="b" fill="#eef7fb"/><text x="650" y="65" text-anchor="middle" class="t">移除该连接的 Cache Watch</text><text x="650" y="87" text-anchor="middle" class="d">clearCache=false</text>
+        <rect x="800" y="38" width="220" height="65" class="b" fill="#eaf4df"/><text x="910" y="65" text-anchor="middle" class="t">广播模块断连消息</text><text x="910" y="87" text-anchor="middle" class="d">普通资源已先清理</text>
+        <path d="M240 70 L280 70" class="e"/><path d="M500 70 L540 70" class="e"/><path d="M760 70 L800 70" class="e"/>
+
+        <text x="20" y="139" class="t">Host Engine 进程重启（不同于客户端断连）</text>
+        <rect x="20" y="153" width="220" height="65" class="b" fill="#fff0ed"/><text x="130" y="180" text-anchor="middle" class="t">旧进程结束</text><text x="130" y="202" text-anchor="middle" class="d">运行期内存不再保留</text>
+        <rect x="280" y="153" width="220" height="65" class="b" fill="#fff0ed"/><text x="390" y="180" text-anchor="middle" class="t">Job / 客户端组 / Watch</text><text x="390" y="202" text-anchor="middle" class="d">缓存样本不能假设自动恢复</text>
+        <rect x="540" y="153" width="220" height="65" class="b" fill="#eef7fb"/><text x="650" y="180" text-anchor="middle" class="t">创建新的运行期管理器</text><text x="650" y="202" text-anchor="middle" class="d">重新初始化采集与事件环境</text>
+        <rect x="800" y="153" width="220" height="65" class="b" fill="#eaf4df"/><text x="910" y="180" text-anchor="middle" class="t">重建默认组与内部 Watch</text><text x="910" y="202" text-anchor="middle" class="d">客户端需重新建立自己的状态</text>
+        <path d="M240 185 L280 185" class="e"/><path d="M500 185 L540 185" class="e"/><path d="M760 185 L800 185" class="e"/>
+        <text x="20" y="244" class="d">persistAfterDisconnect 只影响客户端断连时的清理策略，不是 Host Engine 重启后的持久化保证。</text>
+      </svg>
+    </div>
+
+    <h3>6.5 动态模块协作</h3>
+    <p>Core 负责基础和跨域能力；Profiling、NvSwitch、Sysmon 等模块处理其专业领域。需要其他模块能力时，Core 通过统一的 <code>ProcessModuleCommand</code> 路由子请求，并将模块响应写回原 Core 响应结构。</p>
+  </section>
+
+  <section>
+    <h2>7. 核心依赖与边界</h2>
+    <table>
+      <thead><tr><th>组件</th><th>输入 / 责任</th><th>不由 Core 直接负责的内容</th></tr></thead>
+      <tbody>
+        <tr><td><code>DcgmGroupManager</code></td><td>保存实体组、成员、连接归属和默认组；校验或转换组 ID。</td><td>字段采集、字段历史值、GPU 驱动调用。</td></tr>
+        <tr><td><code>DcgmCacheManager</code></td><td>GPU 字段 Watch、时序缓存、实时采集、GPU 实体状态与发现。</td><td>设备组的业务生命周期与客户端连接策略；其他实体类型还可能由 Host Engine 转发给专门模块。</td></tr>
+        <tr><td><code>DcgmFieldGroupManager</code></td><td>字段组的创建、删除、查询和字段列表解析。</td><td>字段值采集本身由 Cache Manager 执行。</td></tr>
+        <tr><td><code>DcgmAccountingManager</code></td><td>进程、PID 和资源利用统计的去重与缓存。</td><td>Core 主要负责请求编排和结构转换。</td></tr>
+        <tr><td><code>DcgmHostEngineHandler</code></td><td>对象生命周期、模块路由、连接事件、模块加载状态。</td><td>不替代 Core 的子命令业务分发。</td></tr>
+        <tr><td>其他模块</td><td>Profiling、NvSwitch、Sysmon 等领域能力。</td><td>Core 不重复实现其专业采集逻辑。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>8. 版本、消息和并发约束</h2>
+    <table>
+      <thead><tr><th>约束</th><th>架构含义</th></tr></thead>
+      <tbody>
+        <tr><td>双层版本</td><td>消息头有模块子命令版本；部分 payload 内部还有独立结构版本。两者都需校验。</td></tr>
+        <tr><td>双层状态</td><td>外层 <code>dcgmReturn_t</code> 表示分发处理状态，消息中的 <code>cmdRet</code> 常表示具体业务状态。</td></tr>
+        <tr><td>固定大小响应缓冲区</td><td>字段值和实体列表接口需要检查容量；不足时返回 <code>INSUFFICIENT_SIZE</code> 等状态，而非扩大协议结构。</td></tr>
+        <tr><td>连接归属</td><td>普通组和 Watch 会关联连接；持久化配置可能把连接归属转换为 <code>NONE</code>，避免断开时清除。</td></tr>
+        <tr><td>并发边界</td><td>模块路由直接调用消息回调，没有统一的 Core 全局串行锁；具体同步由管理器和业务操作各自负责，需按调用路径验证。</td></tr>
+        <tr><td>模块路由可失败</td><td>模块未加载、被禁用或暂停时，Core 应返回模块状态，而不能假定结果存在。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>补充架构视图：端到端追踪</h2>
+
+    <h3>公开 API 到 Core 子命令的映射</h3>
+    <table>
+      <thead><tr><th>公开能力</th><th>典型协议入口</th><th>Core 子命令域</th><th>主要处理职责</th></tr></thead>
+      <tbody>
+        <tr><td>实体组生命周期</td><td><code>dcgmCreateGroup</code>、<code>dcgmDestroyGroup</code>、成员增删 API</td><td><code>DCGM_CORE_SR_CREATE_GROUP</code>、<code>GROUP_DESTROY</code>、<code>ADD_REMOVE_ENTITY</code></td><td>分配组 ID、保存连接归属、维护实体成员并发布组变化。</td></tr>
+        <tr><td>字段监控与取消</td><td><code>dcgmWatchFields</code>、<code>dcgmUnwatchFields</code></td><td><code>WATCH_FIELD_VALUE_V2</code>、<code>UNWATCH_FIELD_VALUE</code></td><td>绑定连接/Watcher、建立或删除实体字段时序、设置采集频率。</td></tr>
+        <tr><td>字段值读取</td><td>Latest / Live / Historical Values API</td><td><code>ENTITIES_GET_LATEST_VALUES_V4</code>及历史、实时查询子命令</td><td>解析字段和实体范围，读取缓存或触发采集，再组织固定缓冲区响应。</td></tr>
+        <tr><td>MIG 与实体发现</td><td>MIG Create/Delete、实例和配置查询 API</td><td>MIG 创建、删除、Profile 和实体查询子命令</td><td>编排 MIG 实体生命周期，并将 GPU/I/CI 关系映射回标准实体模型。</td></tr>
+        <tr><td>设备、拓扑与 NVLink</td><td>设备状态、拓扑、NVLink 查询 API</td><td><code>GET_GPU_STATUS</code>、<code>GET_ALL_DEVICES</code>、Topology/NVLink 子命令</td><td>汇总 Cache/Host Engine 状态，或把领域请求路由到对应模块。</td></tr>
+        <tr><td>Field Group 与 Job/PID</td><td>Field Group、Accounting、PID/Job API</td><td><code>FIELD_GROUP_*</code>、Job/PID 系列子命令</td><td>Field Group 由对应管理器维护；Job ID 记录由 Host Engine 管理；PID/accounting 统计由其数据路径处理，三者不应合并成同一生命周期。</td></tr>
+        <tr><td>模块运行与诊断</td><td>模块状态、健康、日志、暂停恢复和测试 API</td><td>模块状态、日志、Health、重载、暂停恢复与注入子命令</td><td>确认模块状态并执行常驻调度或测试诊断能力；注入能力仅限编译支持的模式。</td></tr>
+      </tbody>
+    </table>
+
+    <h3>字段 Watch 到缓存到查询的端到端流程</h3>
+    <div class="diagram" role="img" aria-label="字段 Watch 到缓存到查询流程">
+      <svg viewBox="0 0 1040 250" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrowWatch" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536273"/></marker></defs>
+        <style>.b{rx:8;stroke:#9aa8b5;stroke-width:1.4}.t{font:bold 13px Segoe UI,Microsoft YaHei}.d{font:12px Segoe UI,Microsoft YaHei}.e{stroke:#536273;stroke-width:2;fill:none;marker-end:url(#arrowWatch)}</style>
+        <rect x="20" y="65" width="150" height="95" class="b" fill="#edf4fb"/><text x="95" y="98" text-anchor="middle" class="t">API Watch 请求</text><text x="95" y="122" text-anchor="middle" class="d">实体、字段、频率</text><text x="95" y="142" text-anchor="middle" class="d">连接与回调</text>
+        <rect x="205" y="65" width="150" height="95" class="b" fill="#f2edff"/><text x="280" y="98" text-anchor="middle" class="t">Core 校验分发</text><text x="280" y="122" text-anchor="middle" class="d">版本、参数、容量</text><text x="280" y="142" text-anchor="middle" class="d">绑定 Watcher</text>
+        <rect x="390" y="65" width="150" height="95" class="b" fill="#eef7fb"/><text x="465" y="98" text-anchor="middle" class="t">Cache Manager</text><text x="465" y="122" text-anchor="middle" class="d">建立实体字段时序</text><text x="465" y="142" text-anchor="middle" class="d">周期采集 / 失效淘汰</text>
+        <rect x="575" y="65" width="150" height="95" class="b" fill="#fff0ed"/><text x="650" y="98" text-anchor="middle" class="t">NVML / 驱动</text><text x="650" y="122" text-anchor="middle" class="d">实时获取或事件触发</text><text x="650" y="142" text-anchor="middle" class="d">XID / MIG / 状态变化</text>
+        <rect x="760" y="25" width="260" height="75" class="b" fill="#eef7fb"/><text x="890" y="58" text-anchor="middle" class="t">缓存更新与订阅者通知</text><text x="890" y="82" text-anchor="middle" class="d">保存时序，推送字段或 MIG 回调</text>
+        <rect x="760" y="145" width="260" height="75" class="b" fill="#eaf4df"/><text x="890" y="178" text-anchor="middle" class="t">查询与固定缓冲区响应</text><text x="890" y="202" text-anchor="middle" class="d">Latest / Live / Historical / insize 检查</text>
+        <path d="M170 112 L205 112" class="e"/><path d="M355 112 L390 112" class="e"/><path d="M540 112 L575 112" class="e"/><path d="M725 112 L760 62" class="e"/><path d="M725 112 L760 182" class="e"/><path d="M890 100 L890 145" class="e"/>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>补充生命周期与模块协作</h2>
+    <h3>连接断开清理责任矩阵</h3>
+    <table>
+      <thead><tr><th>对象或状态</th><th>主要责任者</th><th>断开连接时的动作</th><th>持久化时的例外</th></tr></thead>
+      <tbody>
+        <tr><td>普通实体组</td><td><code>DcgmGroupManager</code></td><td>查找连接归属并移除其创建且可清理的组；发布组删除事件。</td><td>持久化组把连接归属转换为 <code>NONE</code>，断线不删除。</td></tr>
+        <tr><td>Cache Watch 与字段时序</td><td><code>DcgmCacheManager</code></td><td>移除连接相关订阅或 Watch，并按保留策略清理不再需要的时序数据。</td><td>保留策略允许的订阅或缓存数据按配额继续存在。</td></tr>
+        <tr><td>Field Group</td><td><code>DcgmFieldGroupManager</code></td><td>清理由该连接创建且不持久化的字段组，避免孤立配置。</td><td>持久化字段组不随连接断开删除。</td></tr>
+        <tr><td>Job 统计记录</td><td><code>DcgmHostEngineHandler</code></td><td><code>OnConnectionRemove</code> 不按连接清理 Job 记录；Job API 通过 <code>mJobIdMap</code> 管理记录，并由显式 Job 操作更新或删除。</td><td>记录保存在进程内存中；客户端断连保留不代表 Host Engine 重启后恢复。</td></tr>
+        <tr><td>进程 / Accounting 统计</td><td><code>DcgmAccountingManager</code> 与 <code>DcgmCacheManager</code></td><td>按各自 Watch、采样及进程统计生命周期处理；不能与 Job ID 记录混为一类。</td><td>需按对应数据源和缓存策略判断，不由 Job 的连接归属决定。</td></tr>
+        <tr><td>模块状态与回调</td><td><code>DcgmHostEngineHandler</code></td><td>清理连接回调、取消运行中的连接绑定；不卸载其他连接仍在使用的模块。</td><td>模块实例和全局模块状态由宿主生命周期管理。</td></tr>
+      </tbody>
+    </table>
+
+    <h3>模块路由与回调边界</h3>
+    <p><strong>Core 回调链：</strong><code>ProcessModuleCommand → SendModuleMessage → msgCB → dcgm_core_process_message → PassMessageToModule → DcgmModule::ProcessMessage → DcgmModuleCore::ProcessMessage</code>。基类包装捕获异常并映射为 <code>DCGM_ST_BADPARAM</code>。Core 的模块 ID 为 0：Host Engine 初始化时直接注册静态对象；denylist 入口拒绝 ID 0，denylist 请求循环也跳过 Core。该转发链本身没有统一的全局 Core 锁，线程安全需结合各管理器和具体操作的同步实现判断。</p>
+    <table>
+      <thead><tr><th>目标域</th><th>路由方式</th><th>Core 负责的内容</th><th>目标模块负责的内容</th></tr></thead>
+      <tbody>
+        <tr><td>NvSwitch / NVLink</td><td>Core 通过统一模块命令路由到 NvSwitch 模块；必要时由模块回调补充实体状态。</td><td>参数校验、模块状态检查、响应结构组织。</td><td>Switch 和 Link 专业查询、配置及硬件状态。</td></tr>
+        <tr><td>Profiling</td><td>根据子命令和模块状态转发。</td><td>验证请求版本、连接和公共缓冲区。</td><td>Profiling 配置、采集和领域数据解析。</td></tr>
+        <tr><td>Sysmon / Health</td><td>路由到对应模块或直接读取宿主状态。</td><td>汇总模块状态、健康和环境信息。</td><td>CPU、系统资源或领域健康实现。</td></tr>
+        <tr><td>Cache / XID / MIG 事件</td><td>Cache 事件线程更新缓存并通过 Host Engine 回调通知订阅者。</td><td>接收分发结果并保持公共响应和实体映射一致。</td><td>MIG/字段专业处理和模块订阅者的后续更新。</td></tr>
+      </tbody>
+    </table>
+
+    <h3>实体、事件与状态关系</h3>
+    <p><strong>实体关系：</strong>GPU 是设备聚合实体；GPU Instance 和 Compute Instance 是其下层 MIG 实体；Switch 表示 NVSwitch 实体，Link 描述实体间互联关系。组保存实体对（实体组 ID、实体 ID），而字段时序以实体及字段为键建立。</p>
+    <p><strong>事件传播：</strong>XID 可以按 GPU 或 MIG 实例记录，MIG 重配置会清空旧缓存并重新初始化实体层级，驱动 Attach/Detach 会影响可采集实体集合，组删除通过回调通知模块更新依赖关系。</p>
+    <p><strong>重启边界：</strong><code>persistAfterDisconnect</code> 是客户端断连清理策略，不是进程重启持久化。当前检查到的 Job 记录使用 Host Engine 内存 <code>mJobIdMap</code>；组、Watch 和缓存样本也由运行期管理器持有，因此不能把客户端断连保留解释为 Host Engine 重启后自动恢复。进程启动时会重新创建默认组和内部 Watch。</p>
+    <p><strong>MAPU 适配边界：</strong>Core 通过 Cache Manager 查询 GPU 状态、设备 ID 和字段值；Host Engine 对 Switch/Link、CPU/CPU Core 等实体还有 NvSwitch、Sysmon 等分流。当前 <code>DcgmCacheManager</code> 实现直接包含 NVML 接口与调用，<code>DcgmCacheManagerAnyPtr</code> 的类型擦除仅抽象调用入口，不能证明底层已跨厂商。MAPU 适配仍需逐字段、逐实体核对适配层、发现路径和数据提供者。</p>
+  </section>
+
+  <section>
+    <h2>补充运行约束与异常状态</h2>
+    <table>
+      <thead><tr><th>状态或模式</th><th>架构含义</th><th>失败或转换时的要求</th></tr></thead>
+      <tbody>
+        <tr><td>模块 Loaded / Unloaded</td><td>Loaded 表示模块可被路由；Unloaded 表示命令不应假定目标能力存在。</td><td>必须返回模块状态或未初始化类错误，不能继续读取空指针。</td></tr>
+        <tr><td>Disabled / Paused</td><td>模块能力被禁用或暂时停止；调度和配置入口仍可能可用。</td><td>区分“不支持该能力”和“暂时不可用”，并保留恢复入口。</td></tr>
+        <tr><td>Driver Detached / Attached</td><td>驱动分离后不能假定 NVML 调用成功；重新绑定后需重新发现实体与状态。</td><td>停止不安全调用，更新能力状态并触发重新初始化或重试。</td></tr>
+        <tr><td>生产 Host Engine 模式</td><td>常驻服务、动态模块和外部客户端共享长生命周期对象。</td><td>所有清理必须幂等，并考虑多个连接、模块和组的并发使用。</td></tr>
+        <tr><td>Embedded / 同进程模式</td><td>业务调用不经过独立 Host Engine 网络边界，但仍沿用模块与子命令分发。</td><td>保留模块状态、回调和固定大小响应约束，不能因嵌入模式省略版本校验。</td></tr>
+        <tr><td>Injection / 测试模式</td><td>用于注入错误、事件或异常状态，不属于普通生产能力地图。</td><td>仅在编译支持且明确启用时开放，并隔离于正式采集与部署路径。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>参考文档入口</h2>
+    <ul class="links">
+      <li><a href="./DCGM_core_module.html">DCGM Core 模块走读文档</a></li>
+      <li><a href="./DCGM_core_groupm.md">DcgmGroupManager 字典文档</a></li>
+      <li><a href="./DCGM_core_cachem.md">DcgmCacheManager 字典文档</a></li>
+      <li><a href="./DCGM_core_cachewatchcons.md">缓存保留和配额字典文档</a></li>
+      <li><a href="./DCGM_core_cacheacc.md">Accounting Manager 字典文档</a></li>
+      <li><a href="./DCGM_core_cm_mgr.md">Cache Manager Event / 线程管理文档</a></li>
+      <li><a href="./DCGM_core_improvement.md">后续架构完善与改进建议</a></li>
+    </ul>
+  </section>
+</body>
+</html>

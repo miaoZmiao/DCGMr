@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCGM 建立字段监控：ProcessWatchFields</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { max-width: 1100px; margin: auto; padding: 36px 26px 60px; color: #192838; font: 16px/1.7 "Segoe UI", "Microsoft YaHei", sans-serif; }
+    h1 { margin: 0; font-size: 2rem; }
+    h2 { margin: 32px 0 12px; }
+    p { margin: 10px 0; }
+    code { padding: 2px 4px; background: #eef3f6; border-radius: 4px; font: .92em Consolas, monospace; overflow-wrap: anywhere; }
+    a { color: #1769aa; }
+    .subtitle { color: #526577; }
+    .notice { margin: 20px 0; padding: 14px 18px; border-left: 4px solid #76b900; background: #f5faef; }
+    .diagram { overflow-x: auto; padding: 16px; border: 1px solid #d5e0e8; border-radius: 10px; background: #fbfcfe; }
+    svg { display: block; width: 100%; min-width: 850px; height: auto; }
+    .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .card { padding: 13px 15px; border: 1px solid #d5e0e8; border-radius: 8px; overflow-wrap: anywhere; }
+    .card strong { display: block; margin-bottom: 5px; }
+    .warning { border-left: 4px solid #d38c2d; background: #fff8ed; padding: 12px 16px; }
+    @media (max-width: 760px) { body { padding: 22px 14px; } .cards { grid-template-columns: 1fr; } }
+    @media print { body { max-width: none; padding: 0; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>建立字段监控：WatchFields</h1>
+    <p class="subtitle">围绕 DcgmModuleCore::ProcessWatchFields 和 Host Engine 的实际调用过程</p>
+    <div class="notice"><strong>一句话：</strong>客户端指定实体组和字段组，Core 确认请求与 Watcher，Host Engine 将实体和字段展开并交给 Cache Manager 建立监控，再按需通知其他模块。</div>
+  </header>
+
+  <section>
+    <h2>一、整体流程</h2>
+    <div class="diagram" role="img" aria-label="字段监控主流程：检查请求、创建 Watcher、展开实体和字段、注册监控、首次更新、通知 Profiling 和 Sysmon、返回状态">
+      <svg viewBox="0 0 1100 1240" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker>
+          <marker id="errorArrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#b46a36"/></marker>
+        </defs>
+        <style>
+          .b { rx: 9; stroke: #9babb8; stroke-width: 1.3; }
+          .t { font: bold 16px "Segoe UI","Microsoft YaHei",sans-serif; fill: #192838; }
+          .d { font: 14px "Segoe UI","Microsoft YaHei",sans-serif; fill: #354d5e; }
+          .s { font: 13px "Segoe UI","Microsoft YaHei",sans-serif; fill: #354d5e; }
+          .e { stroke: #536b7c; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+          .err { stroke: #b46a36; stroke-width: 2; fill: none; marker-end: url(#errorArrow); }
+        </style>
+
+        <rect x="260" y="15" width="500" height="70" class="b" fill="#eaf3fb"/>
+        <text x="510" y="43" text-anchor="middle" class="t">客户端：dcgmWatchFields</text>
+        <text x="510" y="66" text-anchor="middle" class="d">实体组 + 字段组 + 更新频率和保留参数</text>
+        <path d="M510 85 V105" class="e"/>
+
+        <rect x="260" y="105" width="500" height="85" class="b" fill="#f1edfc"/>
+        <text x="510" y="134" text-anchor="middle" class="t">Core：ProcessWatchFields</text>
+        <text x="510" y="158" text-anchor="middle" class="d">检查消息版本，校验并转换 groupId</text>
+        <path d="M760 148 H805" class="err"/>
+        <rect x="805" y="110" width="270" height="78" class="b" fill="#fff4e3"/>
+        <text x="940" y="138" text-anchor="middle" class="t">检查失败</text>
+        <text x="940" y="162" text-anchor="middle" class="s">版本错误直接返回；组错误写入 cmdRet</text>
+        <path d="M510 190 V210" class="e"/>
+
+        <rect x="260" y="210" width="500" height="75" class="b" fill="#f1edfc"/>
+        <text x="510" y="239" text-anchor="middle" class="t">构造客户端 DcgmWatcher</text>
+        <text x="510" y="262" text-anchor="middle" class="d">通常关联连接；断连后保留时使用 NONE</text>
+        <path d="M510 285 V305" class="e"/>
+
+        <rect x="260" y="305" width="500" height="100" class="b" fill="#eaf3fb"/>
+        <text x="510" y="333" text-anchor="middle" class="t">Host Engine：WatchFieldGroup</text>
+        <text x="510" y="357" text-anchor="middle" class="d">获取组内实体和字段组内字段，校验 profiling 频率</text>
+        <text x="510" y="380" text-anchor="middle" class="d">过滤已脱离或不可访问的实体</text>
+        <path d="M510 405 V425" class="e"/>
+
+        <rect x="260" y="425" width="500" height="100" class="b" fill="#eff7e7"/>
+        <text x="510" y="453" text-anchor="middle" class="t">实体 × 字段：逐项 AddFieldWatch</text>
+        <text x="510" y="477" text-anchor="middle" class="d">记录是否存在首次 Watch；失败时进入清理</text>
+        <text x="510" y="500" text-anchor="middle" class="d">Cache Manager 内部区分实体字段和全局字段</text>
+        <path d="M510 525 V545" class="e"/>
+
+        <rect x="260" y="545" width="500" height="80" class="b" fill="#eff7e7"/>
+        <text x="510" y="574" text-anchor="middle" class="t">记录组级字段监控信息</text>
+        <text x="510" y="598" text-anchor="middle" class="d">逐字段调用 AddMetaGroupWatchedField</text>
+        <path d="M510 625 V645" class="e"/>
+
+        <rect x="260" y="645" width="500" height="85" class="b" fill="#eff7e7"/>
+        <text x="510" y="674" text-anchor="middle" class="t">是否有首次 Watch？</text>
+        <text x="510" y="698" text-anchor="middle" class="d">有：调用 UpdateAllFields(true)；否则跳过</text>
+        <path d="M760 688 H805" class="err"/>
+        <rect x="805" y="650" width="270" height="78" class="b" fill="#fff4e3"/>
+        <text x="940" y="678" text-anchor="middle" class="t">更新失败</text>
+        <text x="940" y="702" text-anchor="middle" class="s">直接返回错误，不经过下方清理入口</text>
+        <path d="M510 730 V750" class="e"/>
+
+        <rect x="260" y="750" width="500" height="90" class="b" fill="#f1edfc"/>
+        <text x="510" y="779" text-anchor="middle" class="t">按条件通知 Profiling 模块</text>
+        <text x="510" y="803" text-anchor="middle" class="d">有 profiling 字段且有该模块服务的实体时转发</text>
+        <path d="M510 840 V860" class="e"/>
+
+        <rect x="260" y="860" width="500" height="90" class="b" fill="#f1edfc"/>
+        <text x="510" y="889" text-anchor="middle" class="t">按条件通知 Sysmon 模块</text>
+        <text x="510" y="913" text-anchor="middle" class="d">筛选后实体和字段均非空时转发</text>
+        <path d="M510 950 V970" class="e"/>
+
+        <rect x="260" y="970" width="500" height="75" class="b" fill="#eaf3fb"/>
+        <text x="510" y="999" text-anchor="middle" class="t">返回监控结果</text>
+        <text x="510" y="1023" text-anchor="middle" class="d">Host Engine 返回状态，Core 写入 msg.watchInfo.cmdRet</text>
+
+        <path d="M260 475 H210 V1100 H270" class="err"/>
+        <path d="M260 795 H210" class="err"/>
+        <path d="M260 905 H210" class="err"/>
+        <rect x="270" y="1070" width="650" height="100" class="b" fill="#fff4e3"/>
+        <text x="595" y="1098" text-anchor="middle" class="t">GETOUT 失败清理</text>
+        <text x="595" y="1122" text-anchor="middle" class="d">AddFieldWatch、Profiling 或 Sysmon 等失败时，调用 UnwatchFieldGroup</text>
+        <text x="595" y="1147" text-anchor="middle" class="d">尝试清理本次组监控后返回错误；并非所有提前返回都经过这里</text>
+        <text x="20" y="1210" class="s">注：获取实体或字段组、频率校验失败时直接返回；箭头主要展示成功路径和主要失败路径。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>二、AddFieldWatch 内部怎么分流？</h2>
+    <div class="diagram" role="img" aria-label="AddFieldWatch 检查 NVML 和字段信息后，按实体字段或全局字段分流">
+      <svg viewBox="0 0 1100 290" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 15px "Segoe UI","Microsoft YaHei",sans-serif;fill:#192838}.d{font:13px "Segoe UI","Microsoft YaHei",sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#arrow2)}</style>
+        <rect x="20" y="105" width="190" height="80" class="b" fill="#eaf3fb"/><text x="115" y="136" text-anchor="middle" class="t">AddFieldWatch</text><text x="115" y="160" text-anchor="middle" class="d">单个实体 + 单个字段</text>
+        <rect x="250" y="95" width="240" height="100" class="b" fill="#fff4e3"/><text x="370" y="126" text-anchor="middle" class="t">检查与范围修正</text><text x="370" y="150" text-anchor="middle" class="d">按实体类型检查 NVML</text><text x="370" y="174" text-anchor="middle" class="d">字段元数据、频率及全局范围</text>
+        <path d="M575 95 L645 145 L575 195 L505 145 Z" fill="#f1edfc" stroke="#9babb8" stroke-width="1.3"/><text x="575" y="140" text-anchor="middle" class="t">实体组是否</text><text x="575" y="160" text-anchor="middle" class="t">为 NONE？</text>
+        <rect x="730" y="30" width="330" height="80" class="b" fill="#eff7e7"/><text x="895" y="61" text-anchor="middle" class="t">否：AddEntityFieldWatch</text><text x="895" y="85" text-anchor="middle" class="d">建立实体字段的监控</text>
+        <rect x="730" y="180" width="330" height="80" class="b" fill="#eff7e7"/><text x="895" y="211" text-anchor="middle" class="t">是：AddGlobalFieldWatch</text><text x="895" y="235" text-anchor="middle" class="d">建立全局字段的监控</text>
+        <path d="M210 145 H250" class="e"/><path d="M490 145 H505" class="e"/>
+        <path d="M575 95 V70 H730" class="e"/><path d="M575 195 V220 H730" class="e"/>
+      </svg>
+    </div>
+    <p class="subtitle">全局字段会先将实体组修正为 <code>DCGM_FE_NONE</code>。检查失败时返回对应错误；NVML 检查有实体类型及链路例外，不能简单理解为所有字段都必须依赖 NVML。</p>
+  </section>
+
+  <section>
+    <h2>三、讲解时抓住这几点</h2>
+    <div class="cards">
+      <div class="card"><strong>实体组 × 字段组</strong>两个组分别决定监控对象和监控指标；Host Engine 双层循环，为每个组合调用一次 <code>AddFieldWatch</code>。</div>
+      <div class="card"><strong>Watcher 代表谁在监控</strong>Core 根据连接和断连保留设置构造客户端 Watcher，传给后续监控注册。</div>
+      <div class="card"><strong>首次 Watch 触发统一更新</strong>循环中不逐项触发更新；只要有首次 Watch，循环结束后调用一次 <code>UpdateAllFields(true)</code>。</div>
+      <div class="card"><strong>不只有 Cache Manager</strong>符合条件的 profiling、sysmon 字段还需要向相应模块发监控请求。</div>
+    </div>
+    <p class="warning"><strong>状态与清理边界：</strong>版本错误直接作为 Core 返回值；组校验或后续业务错误写入 <code>cmdRet</code>。进入 <code>GETOUT</code> 的失败会尝试 <code>UnwatchFieldGroup</code>，但 <code>UpdateAllFields</code> 失败是直接返回，不应概括为所有失败都会回滚。</p>
+  </section>
+
+  <section>
+    <h2>对应源码</h2>
+    <p><a href="../DCGM/modules/core/DcgmModuleCore.cpp">DcgmModuleCore.cpp</a>：<code>ProcessWatchFields</code>；<a href="../DCGM/dcgmlib/src/DcgmHostEngineHandler.cpp">DcgmHostEngineHandler.cpp</a>：<code>WatchFieldGroup</code>；<a href="../DCGM/dcgmlib/src/DcgmCacheManager.cpp">DcgmCacheManager.cpp</a>：<code>AddFieldWatch</code>。</p>
+    <p>公开接口及参数说明见 <a href="../DCGM/dcgmlib/dcgm_agent.h">dcgm_agent.h</a> 中的 <code>dcgmWatchFields</code> 与 <code>dcgmFieldGroupCreate</code>。</p>
+  </section>
+</body>
+</html>

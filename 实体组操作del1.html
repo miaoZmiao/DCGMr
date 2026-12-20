@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实体组操作del1</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  .po-viewer { position: relative; width: 100%; height: 100%; overflow: hidden; background: #f2f3f5; }
+  .po-scroller {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  }
+  .po-scroller.can-pan { cursor: grab; }
+  .po-scroller.can-pan.is-dragging { cursor: grabbing; user-select: none; }
+  .po-stage { position: relative; }
+  .po-stage > svg { position: absolute; left: 0; top: 0; display: block; }
+  .po-toolbar {
+    position: absolute; top: 16px; left: 50%; z-index: 2;
+    display: flex; align-items: center; gap: 2px;
+    height: 40px; padding: 0 6px; border-radius: 8px;
+    background: #fff; color: #1f2329;
+    box-shadow: 0 4px 16px rgba(31, 35, 41, 0.12), 0 0 1px rgba(31, 35, 41, 0.2);
+    transform: translateX(-50%);
+    opacity: 0; pointer-events: none;
+    transition: opacity .16s ease;
+  }
+  .po-viewer.is-active .po-toolbar,
+  .po-viewer.is-touch .po-toolbar { opacity: 1; pointer-events: auto; }
+  .po-toolbar button {
+    display: flex; align-items: center; justify-content: center;
+    height: 28px; min-width: 28px; padding: 0 8px;
+    border: 0; border-radius: 6px; background: transparent;
+    color: inherit; cursor: pointer;
+    font: 500 13px/28px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .po-toolbar button:hover { background: #f2f3f5; }
+  .po-toolbar button:focus-visible { outline: 2px solid #067bef; outline-offset: 1px; }
+  .po-toolbar button:disabled { color: #c0c4cc; cursor: default; background: transparent; }
+  .po-zoom-label { min-width: 64px; }
+</style>
+</head>
+<body>
+<div class="po-viewer" id="po-viewer">
+  <div class="po-toolbar" id="po-toolbar">
+    <button type="button" id="po-zoom-out" aria-label="缩小">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class="po-zoom-label" id="po-zoom-label" title="恢复原始大小">100%</button>
+    <button type="button" id="po-zoom-in" aria-label="放大">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="po-scroller" id="po-scroller">
+    <div class="po-stage" id="po-stage"></div>
+  </div>
+</div>
+<script>
+(function () {
+  var SVG_MARKUP = "\u003csvg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svgjs=\"http://svgjs.com/svgjs\" id=\"SvgjsSvg1006\" width=\"1219.5\" height=\"347.5\" version=\"1.1\" viewBox=\"-25 -25 1219.5 347.5\">\u003cdefs id=\"SvgjsDefs1007\">\u003cpattern patternUnits=\"userSpaceOnUse\" id=\"pattern_mark_0\" width=\"300\" height=\"300\">\u003ctext x=\"150\" y=\"100\" fill=\"rgba(229,229,229,0.8)\" font-size=\"18\" transform=\"rotate(-45, 150, 150)\" style=\"dominant-baseline: middle; text-anchor: middle;\"/>\u003c/pattern>\u003cpattern patternUnits=\"userSpaceOnUse\" id=\"pattern_mark_1\" width=\"300\" height=\"300\">\u003ctext x=\"150\" y=\"200\" fill=\"rgba(229,229,229,0.8)\" font-size=\"18\" transform=\"rotate(-45, 150, 150)\" style=\"dominant-baseline: middle; text-anchor: middle;\"/>\u003c/pattern>\u003cmarker id=\"SvgjsMarker1063\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1064\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4c6ef5\" stroke=\"#4c6ef5\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1067\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1068\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4c6ef5\" stroke=\"#4c6ef5\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1071\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1072\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4c6ef5\" stroke=\"#4c6ef5\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1075\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1076\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4c6ef5\" stroke=\"#4c6ef5\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1079\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1080\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#e8924a\" stroke=\"#e8924a\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1083\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1084\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#e8924a\" stroke=\"#e8924a\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1087\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1088\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#46b078\" stroke=\"#46b078\" stroke-width=\"1\"/>\u003c/marker>\u003c/defs>\u003crect id=\"svgbackgroundid\" width=\"1219.5\" height=\"347.5\" fill=\"transparent\" x=\"-25\" y=\"-25\"/>\u003crect id=\"SvgjsRect1009\" width=\"1219.5\" height=\"347.5\" fill=\"url(#pattern_mark_0)\" x=\"-25\" y=\"-25\"/>\u003crect id=\"SvgjsRect1010\" width=\"1219.5\" height=\"347.5\" fill=\"url(#pattern_mark_1)\" x=\"-25\" y=\"-25\"/>\u003cg id=\"SvgjsG1011\" transform=\"translate(0.75,0.75)\">\u003cpath id=\"SvgjsPath1012\" d=\"M 0 8Q 0 0 8 0L 200 0Q 208 0 208 8L 208 96Q 208 104 200 104L 8 104Q 0 104 0 96Z\" stroke=\"rgba(76,110,245,1)\" stroke-width=\"1.5\" fill-opacity=\"1\" fill=\"#e8f0fe\"/>\u003cg id=\"SvgjsG1013\">\u003ctext id=\"SvgjsText1014\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"188px\" fill=\"#1f2a44\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 52)\">\u003ctspan id=\"SvgjsTspan1015\" x=\"104\" y=\"48.8\" style=\"\" dominant-baseline=\"alphabetic\">获取 Group 锁\u003c/tspan>\u003ctspan id=\"SvgjsTspan1016\" x=\"104\" y=\"66.3\" style=\"\" dominant-baseline=\"alphabetic\">（退出时自动释放）\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1017\" transform=\"translate(240.75,0.75)\">\u003cpath id=\"SvgjsPath1018\" d=\"M 0 8Q 0 0 8 0L 200 0Q 208 0 208 8L 208 96Q 208 104 200 104L 8 104Q 0 104 0 96Z\" stroke=\"rgba(76,110,245,1)\" stroke-width=\"1.5\" fill-opacity=\"1\" fill=\"#e8f0fe\"/>\u003cg id=\"SvgjsG1019\">\u003ctext id=\"SvgjsText1020\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"188px\" fill=\"#1f2a44\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 52)\">\u003ctspan id=\"SvgjsTspan1021\" x=\"103.99609375\" y=\"48.8\" style=\"\" dominant-baseline=\"alphabetic\">查找 groupId\u003c/tspan>\u003ctspan id=\"SvgjsTspan1022\" x=\"103.99609375\" y=\"66.3\" style=\"\" dominant-baseline=\"alphabetic\">（mGroupIdMap）\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1023\" transform=\"translate(480.75,0.75)\">\u003cpath id=\"SvgjsPath1024\" d=\"M 0 8Q 0 0 8 0L 200 0Q 208 0 208 8L 208 96Q 208 104 200 104L 8 104Q 0 104 0 96Z\" stroke=\"rgba(76,110,245,1)\" stroke-width=\"1.5\" fill-opacity=\"1\" fill=\"#e8f0fe\"/>\u003cg id=\"SvgjsG1025\">\u003ctext id=\"SvgjsText1026\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"188px\" fill=\"#1f2a44\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 52)\">\u003ctspan id=\"SvgjsTspan1027\" x=\"103.99609375\" y=\"48.8\" style=\"\" dominant-baseline=\"alphabetic\">释放 GroupInfo\u003c/tspan>\u003ctspan id=\"SvgjsTspan1028\" x=\"104\" y=\"66.3\" style=\"\" dominant-baseline=\"alphabetic\">（清除组内实体列表）\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1029\" transform=\"translate(720.75,0.75)\">\u003cpath id=\"SvgjsPath1030\" d=\"M 0 8Q 0 0 8 0L 200 0Q 208 0 208 8L 208 96Q 208 104 200 104L 8 104Q 0 104 0 96Z\" stroke=\"rgba(76,110,245,1)\" stroke-width=\"1.5\" fill-opacity=\"1\" fill=\"#e8f0fe\"/>\u003cg id=\"SvgjsG1031\">\u003ctext id=\"SvgjsText1032\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"188px\" fill=\"#1f2a44\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 52)\">\u003ctspan id=\"SvgjsTspan1033\" x=\"104\" y=\"48.8\" style=\"\" dominant-baseline=\"alphabetic\">删除组表项\u003c/tspan>\u003ctspan id=\"SvgjsTspan1034\" x=\"103.99609375\" y=\"66.3\" style=\"\" dominant-baseline=\"alphabetic\">（mNumGroups 减一）\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1035\" transform=\"translate(960.75,0.75)\">\u003cpath id=\"SvgjsPath1036\" d=\"M 0 8Q 0 0 8 0L 200 0Q 208 0 208 8L 208 96Q 208 104 200 104L 8 104Q 0 104 0 96Z\" stroke=\"rgba(76,110,245,1)\" stroke-width=\"1.5\" fill-opacity=\"1\" fill=\"#e8f0fe\"/>\u003cg id=\"SvgjsG1037\">\u003ctext id=\"SvgjsText1038\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"188px\" fill=\"#1f2a44\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 52)\">\u003ctspan id=\"SvgjsTspan1039\" x=\"104\" y=\"48.8\" style=\"\" dominant-baseline=\"alphabetic\">逐个调用删除回调\u003c/tspan>\u003ctspan id=\"SvgjsTspan1040\" x=\"103.99609375\" y=\"66.3\" style=\"\" dominant-baseline=\"alphabetic\">（传递 groupId、userData）\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1041\" transform=\"translate(240.75,200.75)\">\u003cpath id=\"SvgjsPath1042\" d=\"M 0 8Q 0 0 8 0L 200 0Q 208 0 208 8L 208 88Q 208 96 200 96L 8 96Q 0 96 0 88Z\" stroke=\"rgba(232,146,74,1)\" stroke-width=\"1.5\" fill-opacity=\"1\" fill=\"#fef2e8\"/>\u003cg id=\"SvgjsG1043\">\u003ctext id=\"SvgjsText1044\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"13px\" width=\"188px\" fill=\"#7a3f15\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 48)\">\u003ctspan id=\"SvgjsTspan1045\" x=\"103.99609375\" y=\"36.5\" style=\"\" dominant-baseline=\"alphabetic\">ID 不存在\u003c/tspan>\u003ctspan id=\"SvgjsTspan1046\" x=\"104\" y=\"52.75\" style=\"\" dominant-baseline=\"alphabetic\">（DCGM_ST_NOT_CONFIGUR\u003c/tspan>\u003ctspan id=\"SvgjsTspan1047\" x=\"103.99609375\" y=\"69\" style=\"\" dominant-baseline=\"alphabetic\">ED）\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1048\" transform=\"translate(480.75,200.75)\">\u003cpath id=\"SvgjsPath1049\" d=\"M 0 8Q 0 0 8 0L 200 0Q 208 0 208 8L 208 88Q 208 96 200 96L 8 96Q 0 96 0 88Z\" stroke=\"rgba(232,146,74,1)\" stroke-width=\"1.5\" fill-opacity=\"1\" fill=\"#fef2e8\"/>\u003cg id=\"SvgjsG1050\">\u003ctext id=\"SvgjsText1051\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"13px\" width=\"188px\" fill=\"#7a3f15\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 48)\">\u003ctspan id=\"SvgjsTspan1052\" x=\"104\" y=\"36.5\" style=\"\" dominant-baseline=\"alphabetic\">组表项指针为空\u003c/tspan>\u003ctspan id=\"SvgjsTspan1053\" x=\"104\" y=\"52.75\" style=\"\" dominant-baseline=\"alphabetic\">（DCGM_ST_GENERIC_ERROR\u003c/tspan>\u003ctspan id=\"SvgjsTspan1054\" x=\"104\" y=\"69\" style=\"\" dominant-baseline=\"alphabetic\">）\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1055\" transform=\"translate(960.75,200.75)\">\u003cpath id=\"SvgjsPath1056\" d=\"M 0 8Q 0 0 8 0L 200 0Q 208 0 208 8L 208 88Q 208 96 200 96L 8 96Q 0 96 0 88Z\" stroke=\"rgba(70,176,120,1)\" stroke-width=\"1.5\" fill-opacity=\"1\" fill=\"#e7f6ec\"/>\u003cg id=\"SvgjsG1057\">\u003ctext id=\"SvgjsText1058\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"13px\" width=\"188px\" fill=\"#1a5c3a\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 48)\">\u003ctspan id=\"SvgjsTspan1059\" x=\"104\" y=\"44.5\" style=\"\" dominant-baseline=\"alphabetic\">回调完成\u003c/tspan>\u003ctspan id=\"SvgjsTspan1060\" x=\"104\" y=\"60.75\" style=\"\" dominant-baseline=\"alphabetic\">（返回 DCGM_ST_OK）\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1061\">\u003cpath id=\"SvgjsPath1062\" d=\"M209.5 52.75L237.3 52.75\" stroke=\"#4c6ef5\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1063)\"/>\u003c/g>\u003cg id=\"SvgjsG1065\">\u003cpath id=\"SvgjsPath1066\" d=\"M449.5 52.75L477.29999999999995 52.75\" stroke=\"#4c6ef5\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1067)\"/>\u003c/g>\u003cg id=\"SvgjsG1069\">\u003cpath id=\"SvgjsPath1070\" d=\"M689.5 52.75L717.3 52.75\" stroke=\"#4c6ef5\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1071)\"/>\u003c/g>\u003cg id=\"SvgjsG1073\">\u003cpath id=\"SvgjsPath1074\" d=\"M929.5 52.75L957.3 52.75\" stroke=\"#4c6ef5\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1075)\"/>\u003c/g>\u003cg id=\"SvgjsG1077\">\u003cpath id=\"SvgjsPath1078\" d=\"M344.75 105.5L344.75 197.3\" stroke=\"#e8924a\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1079)\"/>\u003c/g>\u003cg id=\"SvgjsG1081\">\u003cpath id=\"SvgjsPath1082\" d=\"M344.75 105.5L344.75 146.75Q344.75 152.75 350.75 152.75L578.75 152.75Q584.75 152.75 584.75 158.75L584.75 197.3\" stroke=\"#e8924a\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1083)\"/>\u003c/g>\u003cg id=\"SvgjsG1085\">\u003cpath id=\"SvgjsPath1086\" d=\"M1064.75 105.5L1064.75 197.3\" stroke=\"#46b078\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1087)\"/>\u003c/g>\u003cg id=\"SvgjsG1089\"/>\u003c/svg>";
+  var BASE_W = 1219.5;
+  var BASE_H = 347.5;
+  var MIN = 25;
+  var MAX = 400;
+  var STEP = 25;
+  var percent = 100;
+  var viewer = document.getElementById("po-viewer");
+  var scroller = document.getElementById("po-scroller");
+  var stage = document.getElementById("po-stage");
+  var label = document.getElementById("po-zoom-label");
+  var btnOut = document.getElementById("po-zoom-out");
+  var btnIn = document.getElementById("po-zoom-in");
+
+  var holder = document.createElement("div");
+  holder.innerHTML = SVG_MARKUP;
+  var nodes = holder.childNodes;
+  while (nodes.length) {
+    stage.appendChild(nodes[0]);
+  }
+  var svgNodes = [];
+  var child = stage.firstElementChild;
+  while (child) {
+    if (child.tagName && child.tagName.toLowerCase() === "svg") svgNodes.push(child);
+    child = child.nextElementSibling;
+  }
+
+  function scaleOf() {
+    return percent / 100;
+  }
+  function paintSvg(scale) {
+    for (var i = 0; i < svgNodes.length; i++) {
+      svgNodes[i].style.width = BASE_W + "px";
+      svgNodes[i].style.height = BASE_H + "px";
+      svgNodes[i].style.transformOrigin = "0 0";
+      svgNodes[i].style.transform = "scale(" + scale + ")";
+    }
+  }
+  function apply(anchor) {
+    var scale = scaleOf();
+    var cw = BASE_W * scale;
+    var ch = BASE_H * scale;
+    var vw = scroller.clientWidth;
+    var vh = scroller.clientHeight;
+    stage.style.width = cw + "px";
+    stage.style.height = ch + "px";
+    paintSvg(scale);
+    stage.style.marginLeft = Math.max(0, (vw - cw) / 2) + "px";
+    stage.style.marginTop = Math.max(0, (vh - ch) / 2) + "px";
+    label.textContent = percent + "%";
+    btnOut.disabled = percent <= MIN;
+    btnIn.disabled = percent >= MAX;
+    scroller.classList.toggle("can-pan", cw > vw + 1 || ch > vh + 1);
+    if (anchor) {
+      scroller.scrollLeft = anchor.x * scale - anchor.vx;
+      scroller.scrollTop = anchor.y * scale - anchor.vy;
+    } else {
+      if (cw <= vw) scroller.scrollLeft = 0;
+      if (ch <= vh) scroller.scrollTop = 0;
+    }
+  }
+  function setPercent(next, keepCenter) {
+    next = Math.round(next / STEP) * STEP;
+    if (next < MIN) next = MIN;
+    if (next > MAX) next = MAX;
+    var anchor = null;
+    if (keepCenter && next !== percent) {
+      var scale = scaleOf();
+      var vw = scroller.clientWidth;
+      var vh = scroller.clientHeight;
+      var ml = parseFloat(stage.style.marginLeft) || 0;
+      var mt = parseFloat(stage.style.marginTop) || 0;
+      anchor = {
+        x: (scroller.scrollLeft + vw / 2 - ml) / (scale || 1),
+        y: (scroller.scrollTop + vh / 2 - mt) / (scale || 1),
+        vx: vw / 2,
+        vy: vh / 2
+      };
+    }
+    percent = next;
+    apply(anchor);
+  }
+
+  btnOut.addEventListener("click", function () { setPercent(percent - STEP, true); });
+  btnIn.addEventListener("click", function () { setPercent(percent + STEP, true); });
+  label.addEventListener("click", function () { setPercent(100, true); });
+
+  var touchMq = window.matchMedia("(hover: none), (pointer: coarse)");
+  function syncTouch() {
+    if (touchMq.matches) viewer.classList.add("is-touch");
+    else viewer.classList.remove("is-touch");
+  }
+  syncTouch();
+  if (touchMq.addEventListener) touchMq.addEventListener("change", syncTouch);
+  else if (touchMq.addListener) touchMq.addListener(syncTouch);
+  if (!touchMq.matches) {
+    var showBar = function () { viewer.classList.add("is-active"); };
+    var hideBar = function () { viewer.classList.remove("is-active"); };
+    viewer.addEventListener("mouseenter", showBar);
+    viewer.addEventListener("mousemove", showBar);
+    viewer.addEventListener("mouseleave", hideBar);
+  }
+
+  var dragging = false;
+  var moved = false;
+  var startX = 0;
+  var startY = 0;
+  var startL = 0;
+  var startT = 0;
+  var pointerId = null;
+  scroller.addEventListener("pointerdown", function (e) {
+    if (!scroller.classList.contains("can-pan")) return;
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    startL = scroller.scrollLeft;
+    startT = scroller.scrollTop;
+    pointerId = e.pointerId;
+  });
+  scroller.addEventListener("pointermove", function (e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    var dx = e.clientX - startX;
+    var dy = e.clientY - startY;
+    if (!moved) {
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      moved = true;
+      scroller.classList.add("is-dragging");
+      if (scroller.setPointerCapture) scroller.setPointerCapture(pointerId);
+    }
+    scroller.scrollLeft = startL - dx;
+    scroller.scrollTop = startT - dy;
+    e.preventDefault();
+  });
+  function endDrag(e) {
+    if (!dragging) return;
+    if (e && pointerId != null && e.pointerId !== pointerId) return;
+    dragging = false;
+    moved = false;
+    scroller.classList.remove("is-dragging");
+    pointerId = null;
+  }
+  scroller.addEventListener("pointerup", endDrag);
+  scroller.addEventListener("pointercancel", endDrag);
+  scroller.addEventListener("dragstart", function (e) { e.preventDefault(); });
+  window.addEventListener("resize", function () { apply(); });
+  apply();
+})();
+</script>
+</body>
+</html>

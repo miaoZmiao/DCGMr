@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>新增watch1_AddEntityFieldWatch</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  .po-viewer { position: relative; width: 100%; height: 100%; overflow: hidden; background: #f2f3f5; }
+  .po-scroller {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  }
+  .po-scroller.can-pan { cursor: grab; }
+  .po-scroller.can-pan.is-dragging { cursor: grabbing; user-select: none; }
+  .po-stage { position: relative; }
+  .po-stage > svg { position: absolute; left: 0; top: 0; display: block; }
+  .po-toolbar {
+    position: absolute; top: 16px; left: 50%; z-index: 2;
+    display: flex; align-items: center; gap: 2px;
+    height: 40px; padding: 0 6px; border-radius: 8px;
+    background: #fff; color: #1f2329;
+    box-shadow: 0 4px 16px rgba(31, 35, 41, 0.12), 0 0 1px rgba(31, 35, 41, 0.2);
+    transform: translateX(-50%);
+    opacity: 0; pointer-events: none;
+    transition: opacity .16s ease;
+  }
+  .po-viewer.is-active .po-toolbar,
+  .po-viewer.is-touch .po-toolbar { opacity: 1; pointer-events: auto; }
+  .po-toolbar button {
+    display: flex; align-items: center; justify-content: center;
+    height: 28px; min-width: 28px; padding: 0 8px;
+    border: 0; border-radius: 6px; background: transparent;
+    color: inherit; cursor: pointer;
+    font: 500 13px/28px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .po-toolbar button:hover { background: #f2f3f5; }
+  .po-toolbar button:focus-visible { outline: 2px solid #067bef; outline-offset: 1px; }
+  .po-toolbar button:disabled { color: #c0c4cc; cursor: default; background: transparent; }
+  .po-zoom-label { min-width: 64px; }
+</style>
+</head>
+<body>
+<div class="po-viewer" id="po-viewer">
+  <div class="po-toolbar" id="po-toolbar">
+    <button type="button" id="po-zoom-out" aria-label="缩小">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class="po-zoom-label" id="po-zoom-label" title="恢复原始大小">100%</button>
+    <button type="button" id="po-zoom-in" aria-label="放大">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="po-scroller" id="po-scroller">
+    <div class="po-stage" id="po-stage"></div>
+  </div>
+</div>
+<script>
+(function () {
+  var SVG_MARKUP = "\u003csvg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svgjs=\"http://svgjs.com/svgjs\" id=\"SvgjsSvg1192\" width=\"683.9820786892599\" height=\"2154.6666666666665\" version=\"1.1\" viewBox=\"-25 -25 683.9820786892599 2154.6666666666665\">\u003cdefs id=\"SvgjsDefs1193\">\u003cpattern patternUnits=\"userSpaceOnUse\" id=\"pattern_mark_0\" width=\"300\" height=\"300\">\u003ctext x=\"150\" y=\"100\" fill=\"rgba(229,229,229,0.8)\" font-size=\"18\" transform=\"rotate(-45, 150, 150)\" style=\"dominant-baseline: middle; text-anchor: middle;\"/>\u003c/pattern>\u003cpattern patternUnits=\"userSpaceOnUse\" id=\"pattern_mark_1\" width=\"300\" height=\"300\">\u003ctext x=\"150\" y=\"200\" fill=\"rgba(229,229,229,0.8)\" font-size=\"18\" transform=\"rotate(-45, 150, 150)\" style=\"dominant-baseline: middle; text-anchor: middle;\"/>\u003c/pattern>\u003cmarker id=\"SvgjsMarker1322\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1323\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1326\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1327\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1330\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1331\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1334\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1335\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1338\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1339\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1342\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1343\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1346\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1347\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1350\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1351\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1354\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1355\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1358\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1359\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1362\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1363\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1366\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1367\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1370\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1371\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1374\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1375\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4f5d75\" stroke=\"#4f5d75\" stroke-width=\"1\"/>\u003c/marker>\u003c/defs>\u003crect id=\"svgbackgroundid\" width=\"683.9820786892599\" height=\"2154.6666666666665\" fill=\"#ffffff\" x=\"-25\" y=\"-25\"/>\u003crect id=\"SvgjsRect1195\" width=\"683.9820786892599\" height=\"2154.6666666666665\" fill=\"url(#pattern_mark_0)\" x=\"-25\" y=\"-25\"/>\u003crect id=\"SvgjsRect1196\" width=\"683.9820786892599\" height=\"2154.6666666666665\" fill=\"url(#pattern_mark_1)\" x=\"-25\" y=\"-25\"/>\u003cg id=\"SvgjsG1197\" transform=\"translate(119.14874535592645,0.5)\">\u003cpath id=\"SvgjsPath1198\" d=\"M 0 8Q 0 0 8 0L 152 0Q 160 0 160 8L 160 112Q 160 120 152 120L 8 120Q 0 120 0 112Z\" stroke=\"rgba(157,182,209,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#dce9f7\"/>\u003cg id=\"SvgjsG1199\">\u003ctext id=\"SvgjsText1200\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"128px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80, 60)\">\u003ctspan id=\"SvgjsTspan1201\" x=\"80\" y=\"28.3\" style=\"\" dominant-baseline=\"alphabetic\">进入 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1202\" x=\"79.99609375\" y=\"46.7609375\" style=\"\" dominant-baseline=\"alphabetic\">AddEntityFieldWatch\u003c/tspan>\u003ctspan id=\"SvgjsTspan1203\" x=\"79.99609375\" y=\"65.221875\" style=\"\" dominant-baseline=\"alphabetic\">实体类型 + 实体 ID + \u003c/tspan>\u003ctspan id=\"SvgjsTspan1204\" x=\"79.99609375\" y=\"83.6828125\" style=\"\" dominant-baseline=\"alphabetic\">字段 ID + 监控参数 + \u003c/tspan>\u003ctspan id=\"SvgjsTspan1205\" x=\"79.99609375\" y=\"102.14375\" style=\"\" dominant-baseline=\"alphabetic\">Watcher\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1206\" transform=\"translate(119.14874535592645,184.5)\">\u003cpath id=\"SvgjsPath1207\" d=\"M 0 8Q 0 0 8 0L 152 0Q 160 0 160 8L 160 96Q 160 104 152 104L 8 104Q 0 104 0 96Z\" stroke=\"rgba(216,190,148,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#fbeedc\"/>\u003cg id=\"SvgjsG1208\">\u003ctext id=\"SvgjsText1209\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"128px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80, 52)\">\u003ctspan id=\"SvgjsTspan1210\" x=\"80\" y=\"29.3\" style=\"\" dominant-baseline=\"alphabetic\">校验字段范围、准备 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1211\" x=\"80\" y=\"47.7609375\" style=\"\" dominant-baseline=\"alphabetic\">Watcher 信息\u003c/tspan>\u003ctspan id=\"SvgjsTspan1212\" x=\"80\" y=\"66.221875\" style=\"\" dominant-baseline=\"alphabetic\">特定 Inforom 字段更\u003c/tspan>\u003ctspan id=\"SvgjsTspan1213\" x=\"80\" y=\"84.6828125\" style=\"\" dominant-baseline=\"alphabetic\">新间隔至少 30 秒\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1214\" transform=\"translate(119.14874535592645,352.5)\">\u003cpath id=\"SvgjsPath1215\" d=\"M 0 8Q 0 0 8 0L 152 0Q 160 0 160 8L 160 96Q 160 104 152 104L 8 104Q 0 104 0 96Z\" stroke=\"rgba(216,190,148,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#fbeedc\"/>\u003cg id=\"SvgjsG1216\">\u003ctext id=\"SvgjsText1217\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"128px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80, 52)\">\u003ctspan id=\"SvgjsTspan1218\" x=\"79.99609375\" y=\"29.3\" style=\"\" dominant-baseline=\"alphabetic\">检查所属 GPU 是否已\u003c/tspan>\u003ctspan id=\"SvgjsTspan1219\" x=\"80\" y=\"47.7609375\" style=\"\" dominant-baseline=\"alphabetic\">脱离\u003c/tspan>\u003ctspan id=\"SvgjsTspan1220\" x=\"79.99609375\" y=\"66.221875\" style=\"\" dominant-baseline=\"alphabetic\">不在 Detach 的GPU建\u003c/tspan>\u003ctspan id=\"SvgjsTspan1221\" x=\"79.99609375\" y=\"84.6828125\" style=\"\" dominant-baseline=\"alphabetic\">立watch\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1222\" transform=\"translate(0.5,520.5000000000001)\">\u003cpath id=\"SvgjsPath1223\" d=\"M 0 8Q 0 0 8 0L 389.297 0Q 397.297 0 397.297 8L 397.297 184Q 397.297 192 389.297 192L 8 192Q 0 192 0 184Z\" stroke=\"rgba(157,182,209,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#dce9f7\"/>\u003cg id=\"SvgjsG1224\">\u003ctext id=\"SvgjsText1225\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"366px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 199, 96)\">\u003ctspan id=\"SvgjsTspan1226\" x=\"198.99609375\" y=\"73.3\" style=\"\" dominant-baseline=\"alphabetic\">加锁；GetEntityWatchInfo(..., 1)\u003c/tspan>\u003ctspan id=\"SvgjsTspan1227\" x=\"198.99609375\" y=\"91.7609375\" style=\"\" dominant-baseline=\"alphabetic\">用三元组查 m_entityWatchHashTable\u003c/tspan>\u003ctspan id=\"SvgjsTspan1228\" x=\"198.99609375\" y=\"110.221875\" style=\"\" dominant-baseline=\"alphabetic\">已存在：复用 watchInfo；不存在：创建并插入\u003c/tspan>\u003ctspan id=\"SvgjsTspan1229\" x=\"198.99609375\" y=\"128.6828125\" style=\"\" dominant-baseline=\"alphabetic\">3元组：watchEntityGroupId,watchEntityId,dcgmFieldId\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1230\" transform=\"translate(55.14874535592645,776.5000000000001)\">\u003cpath id=\"SvgjsPath1231\" d=\"M 0 88L 144 0L 288 88L 144 176L 0 88Z\" stroke=\"rgba(156,197,160,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#e1f1e2\"/>\u003cg id=\"SvgjsG1232\">\u003ctext id=\"SvgjsText1233\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"175px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 144.357, 88)\">\u003ctspan id=\"SvgjsTspan1234\" x=\"144.35309375\" y=\"74.8\" style=\"\" dominant-baseline=\"alphabetic\">首次启用 GPU 字段监控？\u003c/tspan>\u003ctspan id=\"SvgjsTspan1235\" x=\"144.35309375\" y=\"93.2609375\" style=\"\" dominant-baseline=\"alphabetic\">若尚未 watched 且为 GPU，\u003c/tspan>\u003ctspan id=\"SvgjsTspan1236\" x=\"144.35309375\" y=\"111.721875\" style=\"\" dominant-baseline=\"alphabetic\">先执行 NvmlPreWatch\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1237\" transform=\"translate(95.61290273444575,1014.0000000000001)\">\u003cpath id=\"SvgjsPath1238\" d=\"M 0 8Q 0 0 7.999999999999999 0L 199.072 0Q 207.072 0 207.072 8L 207.072 168Q 207.072 176 199.072 176L 7.999999999999999 176Q 0 176 0 168Z\" stroke=\"rgba(156,197,160,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#e1f1e2\"/>\u003cg id=\"SvgjsG1239\">\u003ctext id=\"SvgjsText1240\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"176px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 104, 88)\">\u003ctspan id=\"SvgjsTspan1241\" x=\"104\" y=\"56.3\" style=\"\" dominant-baseline=\"alphabetic\">AddOrUpdateWatcher\u003c/tspan>\u003ctspan id=\"SvgjsTspan1242\" x=\"104\" y=\"74.7609375\" style=\"\" dominant-baseline=\"alphabetic\">已有同一 Watcher：更新；否\u003c/tspan>\u003ctspan id=\"SvgjsTspan1243\" x=\"104\" y=\"93.221875\" style=\"\" dominant-baseline=\"alphabetic\">则加入 watchers 列表\u003c/tspan>\u003ctspan id=\"SvgjsTspan1244\" x=\"104\" y=\"111.6828125\" style=\"\" dominant-baseline=\"alphabetic\">汇总更新间隔、保留时间等；\u003c/tspan>\u003ctspan id=\"SvgjsTspan1245\" x=\"103.99609375\" y=\"130.14375\" style=\"\" dominant-baseline=\"alphabetic\">设置 isWatched = 1\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1246\" transform=\"translate(119.14874535592645,1250.25)\">\u003cpath id=\"SvgjsPath1247\" d=\"M 0 8Q 0 0 8 0L 152 0Q 160 0 160 8L 160 128Q 160 136 152 136L 8 136Q 0 136 0 128Z\" stroke=\"rgba(178,163,210,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#e9e3f5\"/>\u003cg id=\"SvgjsG1248\">\u003ctext id=\"SvgjsText1249\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"128px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80, 68)\">\u003ctspan id=\"SvgjsTspan1250\" x=\"80\" y=\"26.8\" style=\"\" dominant-baseline=\"alphabetic\">处理特殊字段\u003c/tspan>\u003ctspan id=\"SvgjsTspan1251\" x=\"80\" y=\"45.2609375\" style=\"\" dominant-baseline=\"alphabetic\">支持 GPM：登记 GPM \u003c/tspan>\u003ctspan id=\"SvgjsTspan1252\" x=\"79.99609375\" y=\"63.721875\" style=\"\" dominant-baseline=\"alphabetic\">Watcher\u003c/tspan>\u003ctspan id=\"SvgjsTspan1253\" x=\"80\" y=\"82.1828125\" style=\"\" dominant-baseline=\"alphabetic\">否则若由模块推送：\u003c/tspan>\u003ctspan id=\"SvgjsTspan1254\" x=\"80\" y=\"100.64375\" style=\"\" dominant-baseline=\"alphabetic\">标记 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1255\" x=\"79.99609375\" y=\"119.1046875\" style=\"\" dominant-baseline=\"alphabetic\">pushedByModule\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1256\" transform=\"translate(119.14874535592645,1446.5)\">\u003cpath id=\"SvgjsPath1257\" d=\"M 0 8Q 0 0 8 0L 152 0Q 160 0 160 8L 160 128Q 160 136 152 136L 8 136Q 0 136 0 128Z\" stroke=\"rgba(157,182,209,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#dce9f7\"/>\u003cg id=\"SvgjsG1258\">\u003ctext id=\"SvgjsText1259\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"128px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80, 68)\">\u003ctspan id=\"SvgjsTspan1260\" x=\"80\" y=\"26.8\" style=\"\" dominant-baseline=\"alphabetic\">设置 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1261\" x=\"79.99609375\" y=\"45.2609375\" style=\"\" dominant-baseline=\"alphabetic\">wereFirstWatcher，\u003c/tspan>\u003ctspan id=\"SvgjsTspan1262\" x=\"80\" y=\"63.721875\" style=\"\" dominant-baseline=\"alphabetic\">释放锁\u003c/tspan>\u003ctspan id=\"SvgjsTspan1263\" x=\"80\" y=\"82.1828125\" style=\"\" dominant-baseline=\"alphabetic\">源码依据是 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1264\" x=\"79.99609375\" y=\"100.64375\" style=\"\" dominant-baseline=\"alphabetic\">lastQueriedUsec 是\u003c/tspan>\u003ctspan id=\"SvgjsTspan1265\" x=\"79.99609375\" y=\"119.1046875\" style=\"\" dominant-baseline=\"alphabetic\">否为 0\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1266\" transform=\"translate(105.25000000000011,1656.5)\">\u003cpath id=\"SvgjsPath1267\" d=\"M 0 8Q 0 0 8 0L 179.797 0Q 187.797 0 187.797 8L 187.797 112Q 187.797 120 179.797 120L 8 120Q 0 120 0 112Z\" stroke=\"rgba(178,163,210,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#e9e3f5\"/>\u003cg id=\"SvgjsG1268\">\u003ctext id=\"SvgjsText1269\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"156px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 94, 60)\">\u003ctspan id=\"SvgjsTspan1270\" x=\"94\" y=\"46.8\" style=\"\" dominant-baseline=\"alphabetic\">按实体类型处理模块监控\u003c/tspan>\u003ctspan id=\"SvgjsTspan1271\" x=\"93.99609375\" y=\"65.2609375\" style=\"\" dominant-baseline=\"alphabetic\">Switch、Link、ConnectX \u003c/tspan>\u003ctspan id=\"SvgjsTspan1272\" x=\"94\" y=\"83.721875\" style=\"\" dominant-baseline=\"alphabetic\">调用辅助函数\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1273\" transform=\"translate(119.14874535592645,1836.3333333333335)\">\u003cpath id=\"SvgjsPath1274\" d=\"M 0 8Q 0 0 8 0L 152 0Q 160 0 160 8L 160 96Q 160 104 152 104L 8 104Q 0 104 0 96Z\" stroke=\"rgba(156,197,160,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#e1f1e2\"/>\u003cg id=\"SvgjsG1275\">\u003ctext id=\"SvgjsText1276\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"128px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80, 52)\">\u003ctspan id=\"SvgjsTspan1277\" x=\"80\" y=\"29.3\" style=\"\" dominant-baseline=\"alphabetic\">按条件触发首次更新\u003c/tspan>\u003ctspan id=\"SvgjsTspan1278\" x=\"80\" y=\"47.7609375\" style=\"\" dominant-baseline=\"alphabetic\">wereFirstWatcher 且 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1279\" x=\"80\" y=\"66.221875\" style=\"\" dominant-baseline=\"alphabetic\">updateOnFirstWatch \u003c/tspan>\u003ctspan id=\"SvgjsTspan1280\" x=\"80\" y=\"84.6828125\" style=\"\" dominant-baseline=\"alphabetic\">时调用\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1281\" transform=\"translate(119.14874535592645,2000.1666666666665)\">\u003cpath id=\"SvgjsPath1282\" d=\"M 34.667 0Q 34.667 0 34.667 0L 125.333 0C 171.556 0 171.556 104 125.333 104L 34.667 104C -11.556 104 -11.556 0 34.667 0Z\" stroke=\"rgba(157,182,209,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#dce9f7\"/>\u003cg id=\"SvgjsG1283\">\u003ctext id=\"SvgjsText1284\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"13px\" width=\"107px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"13px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80.274, 52)\">\u003ctspan id=\"SvgjsTspan1285\" x=\"80.27009375\" y=\"29.3\" style=\"\" dominant-baseline=\"alphabetic\">返回 dcgmReturn\u003c/tspan>\u003ctspan id=\"SvgjsTspan1286\" x=\"80.274\" y=\"47.7609375\" style=\"\" dominant-baseline=\"alphabetic\">输出 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1287\" x=\"80.27009375\" y=\"66.221875\" style=\"\" dominant-baseline=\"alphabetic\">wereFirstWatcher \u003c/tspan>\u003ctspan id=\"SvgjsTspan1288\" x=\"80.274\" y=\"84.6828125\" style=\"\" dominant-baseline=\"alphabetic\">供调用方使用\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1289\" transform=\"translate(451.2795694011125,180.16666666666669)\">\u003cpath id=\"SvgjsPath1290\" d=\"M 32 0Q 32 0 32 0L 128 0C 170.667 0 170.667 96 128 96L 32 96C -10.667 96 -10.667 0 32 0Z\" stroke=\"rgba(216,190,148,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#fbeedc\"/>\u003cg id=\"SvgjsG1291\">\u003ctext id=\"SvgjsText1292\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"12px\" width=\"112px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"12px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80.251, 48)\">\u003ctspan id=\"SvgjsTspan1293\" x=\"80.251\" y=\"27.5\" style=\"\" dominant-baseline=\"alphabetic\">字段 ID 越界\u003c/tspan>\u003ctspan id=\"SvgjsTspan1294\" x=\"80.251\" y=\"44.5390625\" style=\"\" dominant-baseline=\"alphabetic\">返回 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1295\" x=\"80.24709375\" y=\"61.578125\" style=\"\" dominant-baseline=\"alphabetic\">DCGM_ST_BADPAR\u003c/tspan>\u003ctspan id=\"SvgjsTspan1296\" x=\"80.251\" y=\"78.6171875\" style=\"\" dominant-baseline=\"alphabetic\">AM\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1297\" transform=\"translate(445.2795694011125,356.5)\">\u003cpath id=\"SvgjsPath1298\" d=\"M 32 0Q 32 0 32 0L 128 0C 170.667 0 170.667 96 128 96L 32 96C -10.667 96 -10.667 0 32 0Z\" stroke=\"rgba(216,190,148,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#fbeedc\"/>\u003cg id=\"SvgjsG1299\">\u003ctext id=\"SvgjsText1300\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"12px\" width=\"112px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"12px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80.251, 48)\">\u003ctspan id=\"SvgjsTspan1301\" x=\"80.251\" y=\"27.5\" style=\"\" dominant-baseline=\"alphabetic\">已脱离\u003c/tspan>\u003ctspan id=\"SvgjsTspan1302\" x=\"80.251\" y=\"44.5390625\" style=\"\" dominant-baseline=\"alphabetic\">返回 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1303\" x=\"80.24709375\" y=\"61.578125\" style=\"\" dominant-baseline=\"alphabetic\">DCGM_ST_GPU_IS_\u003c/tspan>\u003ctspan id=\"SvgjsTspan1304\" x=\"80.251\" y=\"78.6171875\" style=\"\" dominant-baseline=\"alphabetic\">LOST\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1305\" transform=\"translate(445.2795694011125,568.5000000000001)\">\u003cpath id=\"SvgjsPath1306\" d=\"M 32 0Q 32 0 32 0L 128 0C 170.667 0 170.667 96 128 96L 32 96C -10.667 96 -10.667 0 32 0Z\" stroke=\"rgba(216,190,148,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#fbeedc\"/>\u003cg id=\"SvgjsG1307\">\u003ctext id=\"SvgjsText1308\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"12px\" width=\"112px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"12px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80.251, 48)\">\u003ctspan id=\"SvgjsTspan1309\" x=\"80.251\" y=\"27.5\" style=\"\" dominant-baseline=\"alphabetic\">未能取得 watchInfo\u003c/tspan>\u003ctspan id=\"SvgjsTspan1310\" x=\"80.251\" y=\"44.5390625\" style=\"\" dominant-baseline=\"alphabetic\">返回 \u003c/tspan>\u003ctspan id=\"SvgjsTspan1311\" x=\"80.24709375\" y=\"61.578125\" style=\"\" dominant-baseline=\"alphabetic\">DCGM_ST_GENERIC\u003c/tspan>\u003ctspan id=\"SvgjsTspan1312\" x=\"80.251\" y=\"78.6171875\" style=\"\" dominant-baseline=\"alphabetic\">_ERROR\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1313\" transform=\"translate(473.48207868925994,824.5000000000001)\">\u003cpath id=\"SvgjsPath1314\" d=\"M 26.667 0Q 26.667 0 26.667 0L 133.333 0C 168.889 0 168.889 80 133.333 80L 26.667 80C -8.889 80 -8.889 0 26.667 0Z\" stroke=\"rgba(216,190,148,1)\" stroke-width=\"1\" fill-opacity=\"1\" fill=\"#fbeedc\"/>\u003cg id=\"SvgjsG1315\">\u003ctext id=\"SvgjsText1316\" font-family=\"思源黑体\" text-anchor=\"middle\" font-size=\"12px\" width=\"120px\" fill=\"#2d3142\" font-weight=\"400\" align=\"middle\" lineHeight=\"142.857%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"思源黑体\" size=\"12px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 80, 40)\">\u003ctspan id=\"SvgjsTspan1317\" x=\"79.99609375\" y=\"28\" style=\"\" dominant-baseline=\"alphabetic\">PreWatch 失败\u003c/tspan>\u003ctspan id=\"SvgjsTspan1318\" x=\"80\" y=\"45.0390625\" style=\"\" dominant-baseline=\"alphabetic\">返回错误；查表可能已\u003c/tspan>\u003ctspan id=\"SvgjsTspan1319\" x=\"80\" y=\"62.078125\" style=\"\" dominant-baseline=\"alphabetic\">创建条目\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1320\">\u003cpath id=\"SvgjsPath1321\" d=\"M199.14874535592645 121L199.14874535592645 181.3\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1322)\"/>\u003c/g>\u003cg id=\"SvgjsG1324\">\u003cpath id=\"SvgjsPath1325\" d=\"M199.14874535592645 289L199.14874535592645 349.3\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1326)\"/>\u003c/g>\u003cg id=\"SvgjsG1328\">\u003cpath id=\"SvgjsPath1329\" d=\"M199.14874535592645 457L199.14874535592634 517.3000000000001\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1330)\"/>\u003c/g>\u003cg id=\"SvgjsG1332\">\u003cpath id=\"SvgjsPath1333\" d=\"M199.14874535592634 713.0000000000001L199.14874535592656 773.3000000000001\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1334)\"/>\u003c/g>\u003cg id=\"SvgjsG1336\">\u003cpath id=\"SvgjsPath1337\" d=\"M199.14874535592656 953.0000000000001L199.14874535592656 1010.8000000000001\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1338)\"/>\u003c/g>\u003cg id=\"SvgjsG1340\">\u003cpath id=\"SvgjsPath1341\" d=\"M199.14874535592656 1190.5L199.1487453559265 1247.0500000000002\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1342)\"/>\u003c/g>\u003cg id=\"SvgjsG1344\">\u003cpath id=\"SvgjsPath1345\" d=\"M199.1487453559265 1386.75L199.14874535592645 1443.3000000000002\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1346)\"/>\u003c/g>\u003cg id=\"SvgjsG1348\">\u003cpath id=\"SvgjsPath1349\" d=\"M199.14874535592645 1583L199.14874535592645 1653.3000000000002\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1350)\"/>\u003c/g>\u003cg id=\"SvgjsG1352\">\u003cpath id=\"SvgjsPath1353\" d=\"M199.14874535592645 1777L199.14874535592645 1833.1333333333332\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1354)\"/>\u003c/g>\u003cg id=\"SvgjsG1356\">\u003cpath id=\"SvgjsPath1357\" d=\"M199.14874535592645 1940.8333333333335L199.14874535592645 1996.9666666666667\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1358)\"/>\u003c/g>\u003cg id=\"SvgjsG1360\">\u003cpath id=\"SvgjsPath1361\" d=\"M279.64874160589153 228.83139683628139L448.0795934013358 228.17906024779904\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1362)\"/>\u003c/g>\u003cg id=\"SvgjsG1364\">\u003cpath id=\"SvgjsPath1365\" d=\"M279.64874535592645 404.5L442.07956940111245 404.5\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1366)\"/>\u003c/g>\u003cg id=\"SvgjsG1368\">\u003cpath id=\"SvgjsPath1369\" d=\"M398.2978783191606 616.5000000000001L442.07956940111245 616.5000000000001\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1370)\"/>\u003c/g>\u003cg id=\"SvgjsG1372\">\u003cpath id=\"SvgjsPath1373\" d=\"M343.64874535592645 864.5000000000001L470.2820786892599 864.5000000000001\" stroke=\"#4f5d75\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1374)\"/>\u003c/g>\u003cg id=\"SvgjsG1376\"/>\u003c/svg>";
+  var BASE_W = 683.9820786892599;
+  var BASE_H = 2154.6666666666665;
+  var MIN = 25;
+  var MAX = 400;
+  var STEP = 25;
+  var percent = 100;
+  var viewer = document.getElementById("po-viewer");
+  var scroller = document.getElementById("po-scroller");
+  var stage = document.getElementById("po-stage");
+  var label = document.getElementById("po-zoom-label");
+  var btnOut = document.getElementById("po-zoom-out");
+  var btnIn = document.getElementById("po-zoom-in");
+
+  var holder = document.createElement("div");
+  holder.innerHTML = SVG_MARKUP;
+  var nodes = holder.childNodes;
+  while (nodes.length) {
+    stage.appendChild(nodes[0]);
+  }
+  var svgNodes = [];
+  var child = stage.firstElementChild;
+  while (child) {
+    if (child.tagName && child.tagName.toLowerCase() === "svg") svgNodes.push(child);
+    child = child.nextElementSibling;
+  }
+
+  function scaleOf() {
+    return percent / 100;
+  }
+  function paintSvg(scale) {
+    for (var i = 0; i < svgNodes.length; i++) {
+      svgNodes[i].style.width = BASE_W + "px";
+      svgNodes[i].style.height = BASE_H + "px";
+      svgNodes[i].style.transformOrigin = "0 0";
+      svgNodes[i].style.transform = "scale(" + scale + ")";
+    }
+  }
+  function apply(anchor) {
+    var scale = scaleOf();
+    var cw = BASE_W * scale;
+    var ch = BASE_H * scale;
+    var vw = scroller.clientWidth;
+    var vh = scroller.clientHeight;
+    stage.style.width = cw + "px";
+    stage.style.height = ch + "px";
+    paintSvg(scale);
+    stage.style.marginLeft = Math.max(0, (vw - cw) / 2) + "px";
+    stage.style.marginTop = Math.max(0, (vh - ch) / 2) + "px";
+    label.textContent = percent + "%";
+    btnOut.disabled = percent <= MIN;
+    btnIn.disabled = percent >= MAX;
+    scroller.classList.toggle("can-pan", cw > vw + 1 || ch > vh + 1);
+    if (anchor) {
+      scroller.scrollLeft = anchor.x * scale - anchor.vx;
+      scroller.scrollTop = anchor.y * scale - anchor.vy;
+    } else {
+      if (cw <= vw) scroller.scrollLeft = 0;
+      if (ch <= vh) scroller.scrollTop = 0;
+    }
+  }
+  function setPercent(next, keepCenter) {
+    next = Math.round(next / STEP) * STEP;
+    if (next < MIN) next = MIN;
+    if (next > MAX) next = MAX;
+    var anchor = null;
+    if (keepCenter && next !== percent) {
+      var scale = scaleOf();
+      var vw = scroller.clientWidth;
+      var vh = scroller.clientHeight;
+      var ml = parseFloat(stage.style.marginLeft) || 0;
+      var mt = parseFloat(stage.style.marginTop) || 0;
+      anchor = {
+        x: (scroller.scrollLeft + vw / 2 - ml) / (scale || 1),
+        y: (scroller.scrollTop + vh / 2 - mt) / (scale || 1),
+        vx: vw / 2,
+        vy: vh / 2
+      };
+    }
+    percent = next;
+    apply(anchor);
+  }
+
+  btnOut.addEventListener("click", function () { setPercent(percent - STEP, true); });
+  btnIn.addEventListener("click", function () { setPercent(percent + STEP, true); });
+  label.addEventListener("click", function () { setPercent(100, true); });
+
+  var touchMq = window.matchMedia("(hover: none), (pointer: coarse)");
+  function syncTouch() {
+    if (touchMq.matches) viewer.classList.add("is-touch");
+    else viewer.classList.remove("is-touch");
+  }
+  syncTouch();
+  if (touchMq.addEventListener) touchMq.addEventListener("change", syncTouch);
+  else if (touchMq.addListener) touchMq.addListener(syncTouch);
+  if (!touchMq.matches) {
+    var showBar = function () { viewer.classList.add("is-active"); };
+    var hideBar = function () { viewer.classList.remove("is-active"); };
+    viewer.addEventListener("mouseenter", showBar);
+    viewer.addEventListener("mousemove", showBar);
+    viewer.addEventListener("mouseleave", hideBar);
+  }
+
+  var dragging = false;
+  var moved = false;
+  var startX = 0;
+  var startY = 0;
+  var startL = 0;
+  var startT = 0;
+  var pointerId = null;
+  scroller.addEventListener("pointerdown", function (e) {
+    if (!scroller.classList.contains("can-pan")) return;
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    startL = scroller.scrollLeft;
+    startT = scroller.scrollTop;
+    pointerId = e.pointerId;
+  });
+  scroller.addEventListener("pointermove", function (e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    var dx = e.clientX - startX;
+    var dy = e.clientY - startY;
+    if (!moved) {
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      moved = true;
+      scroller.classList.add("is-dragging");
+      if (scroller.setPointerCapture) scroller.setPointerCapture(pointerId);
+    }
+    scroller.scrollLeft = startL - dx;
+    scroller.scrollTop = startT - dy;
+    e.preventDefault();
+  });
+  function endDrag(e) {
+    if (!dragging) return;
+    if (e && pointerId != null && e.pointerId !== pointerId) return;
+    dragging = false;
+    moved = false;
+    scroller.classList.remove("is-dragging");
+    pointerId = null;
+  }
+  scroller.addEventListener("pointerup", endDrag);
+  scroller.addEventListener("pointercancel", endDrag);
+  scroller.addEventListener("dragstart", function (e) { e.preventDefault(); });
+  window.addEventListener("resize", function () { apply(); });
+  apply();
+})();
+</script>
+</body>
+</html>

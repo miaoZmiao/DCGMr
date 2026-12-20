@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCGM 单个实体字段监控：AddEntityFieldWatch</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { max-width: 1100px; margin: auto; padding: 36px 26px 60px; color: #192838; font: 16px/1.7 "Segoe UI", "Microsoft YaHei", sans-serif; }
+    h1 { margin: 0; font-size: 2rem; }
+    h2 { margin: 32px 0 12px; }
+    h3 { margin: 20px 0 8px; }
+    p { margin: 10px 0; }
+    code { padding: 2px 4px; background: #eef3f6; border-radius: 4px; font: .92em Consolas, monospace; overflow-wrap: anywhere; }
+    a { color: #1769aa; }
+    .subtitle { color: #526577; }
+    .notice { margin: 20px 0; padding: 14px 18px; border-left: 4px solid #76b900; background: #f5faef; }
+    .warning { margin: 16px 0; padding: 12px 16px; border-left: 4px solid #d38c2d; background: #fff8ed; }
+    .diagram { overflow-x: auto; padding: 16px; border: 1px solid #d5e0e8; border-radius: 10px; background: #fbfcfe; }
+    svg { display: block; width: 100%; min-width: 850px; height: auto; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+    th, td { padding: 10px 12px; border: 1px solid #d5e0e8; text-align: left; }
+    th { background: #f1f5f8; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .card { padding: 13px 15px; border: 1px solid #d5e0e8; border-radius: 8px; overflow-wrap: anywhere; }
+    .card strong { display: block; margin-bottom: 5px; }
+    pre { overflow-x: auto; padding: 14px 16px; background: #eef3f6; border-radius: 8px; font: 14px/1.6 Consolas, "Microsoft YaHei", monospace; }
+    @media (max-width: 760px) { body { padding: 22px 14px; } .cards { grid-template-columns: 1fr; } }
+    @media print { body { max-width: none; padding: 0; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>单个实体字段监控</h1>
+    <p class="subtitle">围绕 DcgmCacheManager::AddEntityFieldWatch：从三元组查表，到登记 Watcher</p>
+    <div class="notice"><strong>一句话：</strong>一次调用处理一个“实体类型 + 实体 ID + 字段 ID”，从 Cache Manager 的共享哈希表取得或创建监控对象，再为它登记监控者。</div>
+  </header>
+
+  <section>
+    <h2>一、主流程图</h2>
+    <div class="diagram" role="img" aria-label="AddEntityFieldWatch 流程：参数校验，检查实体状态，三元组查找或创建哈希表监控项，登记 watcher，处理特殊字段及首次更新">
+      <svg viewBox="0 0 1100 1270" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker>
+          <marker id="errorArrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#b46a36"/></marker>
+        </defs>
+        <style>
+          .b { rx: 9; stroke: #9babb8; stroke-width: 1.3; }
+          .t { font: bold 16px "Segoe UI","Microsoft YaHei",sans-serif; fill: #192838; }
+          .d { font: 14px "Segoe UI","Microsoft YaHei",sans-serif; fill: #354d5e; }
+          .s { font: 13px "Segoe UI","Microsoft YaHei",sans-serif; fill: #354d5e; }
+          .e { stroke: #536b7c; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+          .err { stroke: #b46a36; stroke-width: 2; fill: none; marker-end: url(#errorArrow); }
+        </style>
+
+        <rect x="250" y="15" width="510" height="75" class="b" fill="#eaf3fb"/>
+        <text x="505" y="44" text-anchor="middle" class="t">进入 AddEntityFieldWatch</text>
+        <text x="505" y="68" text-anchor="middle" class="d">实体类型 + 实体 ID + 字段 ID + 监控参数 + Watcher</text>
+        <path d="M505 90 V110" class="e"/>
+
+        <rect x="250" y="110" width="510" height="85" class="b" fill="#fff4e3"/>
+        <text x="505" y="139" text-anchor="middle" class="t">校验字段范围、准备 Watcher 信息</text>
+        <text x="505" y="163" text-anchor="middle" class="d">特定 Inforom 字段更新间隔至少 30 秒</text>
+        <path d="M760 152 H800" class="err"/>
+        <rect x="800" y="120" width="275" height="65" class="b" fill="#fff4e3"/>
+        <text x="937" y="148" text-anchor="middle" class="t">字段 ID 越界</text>
+        <text x="937" y="169" text-anchor="middle" class="s">返回 DCGM_ST_BADPARAM</text>
+        <path d="M505 195 V215" class="e"/>
+
+        <rect x="250" y="215" width="510" height="75" class="b" fill="#f1edfc"/>
+        <text x="505" y="244" text-anchor="middle" class="t">检查所属 GPU 是否已脱离</text>
+        <text x="505" y="267" text-anchor="middle" class="d">进入临界区后再次检查，避免状态变化</text>
+        <path d="M760 252 H800" class="err"/>
+        <rect x="800" y="220" width="275" height="65" class="b" fill="#fff4e3"/>
+        <text x="937" y="248" text-anchor="middle" class="t">已脱离</text>
+        <text x="937" y="269" text-anchor="middle" class="s">返回 DCGM_ST_GPU_IS_LOST</text>
+        <path d="M505 290 V310" class="e"/>
+
+        <rect x="250" y="310" width="510" height="90" class="b" fill="#eaf3fb"/>
+        <text x="505" y="339" text-anchor="middle" class="t">加锁；GetEntityWatchInfo(..., 1)</text>
+        <text x="505" y="363" text-anchor="middle" class="d">用三元组查 m_entityWatchHashTable</text>
+        <text x="505" y="384" text-anchor="middle" class="s">已存在：复用 watchInfo；不存在：创建并插入</text>
+        <path d="M760 355 H800" class="err"/>
+        <rect x="800" y="323" width="275" height="65" class="b" fill="#fff4e3"/>
+        <text x="937" y="351" text-anchor="middle" class="t">未能取得 watchInfo</text>
+        <text x="937" y="372" text-anchor="middle" class="s">返回 DCGM_ST_GENERIC_ERROR</text>
+        <path d="M505 400 V420" class="e"/>
+
+        <rect x="250" y="420" width="510" height="80" class="b" fill="#eff7e7"/>
+        <text x="505" y="449" text-anchor="middle" class="t">首次启用 GPU 字段监控？</text>
+        <text x="505" y="473" text-anchor="middle" class="d">若尚未 watched 且为 GPU，先执行 NvmlPreWatch</text>
+        <path d="M760 460 H800" class="err"/>
+        <rect x="800" y="428" width="275" height="65" class="b" fill="#fff4e3"/>
+        <text x="937" y="456" text-anchor="middle" class="t">PreWatch 失败</text>
+        <text x="937" y="477" text-anchor="middle" class="s">返回错误；查表可能已创建条目</text>
+        <path d="M505 500 V520" class="e"/>
+
+        <rect x="250" y="520" width="510" height="100" class="b" fill="#eff7e7"/>
+        <text x="505" y="549" text-anchor="middle" class="t">AddOrUpdateWatcher</text>
+        <text x="505" y="573" text-anchor="middle" class="d">已有同一 Watcher：更新；否则加入 watchers 列表</text>
+        <text x="505" y="597" text-anchor="middle" class="d">汇总更新间隔、保留时间等；设置 isWatched = 1</text>
+        <path d="M505 620 V640" class="e"/>
+
+        <rect x="250" y="640" width="510" height="100" class="b" fill="#f1edfc"/>
+        <text x="505" y="669" text-anchor="middle" class="t">处理特殊字段</text>
+        <text x="505" y="693" text-anchor="middle" class="d">支持 GPM：登记 GPM Watcher</text>
+        <text x="505" y="717" text-anchor="middle" class="d">否则若由模块推送：标记 pushedByModule</text>
+        <path d="M505 740 V760" class="e"/>
+
+        <rect x="250" y="760" width="510" height="85" class="b" fill="#eaf3fb"/>
+        <text x="505" y="789" text-anchor="middle" class="t">设置 wereFirstWatcher，释放锁</text>
+        <text x="505" y="813" text-anchor="middle" class="d">源码依据是 lastQueriedUsec 是否为 0</text>
+        <path d="M505 845 V865" class="e"/>
+
+        <rect x="250" y="865" width="510" height="85" class="b" fill="#f1edfc"/>
+        <text x="505" y="894" text-anchor="middle" class="t">按实体类型处理模块监控</text>
+        <text x="505" y="918" text-anchor="middle" class="d">Switch、Link、ConnectX 调用辅助函数</text>
+        <path d="M505 950 V970" class="e"/>
+
+        <rect x="250" y="970" width="510" height="85" class="b" fill="#eff7e7"/>
+        <text x="505" y="999" text-anchor="middle" class="t">按条件触发首次更新</text>
+        <text x="505" y="1023" text-anchor="middle" class="d">wereFirstWatcher 且 updateOnFirstWatch 时调用</text>
+        <path d="M505 1055 V1075" class="e"/>
+
+        <rect x="250" y="1075" width="510" height="65" class="b" fill="#eaf3fb"/>
+        <text x="505" y="1103" text-anchor="middle" class="t">返回 dcgmReturn</text>
+        <text x="505" y="1125" text-anchor="middle" class="s">输出 wereFirstWatcher 供调用方使用</text>
+        <text x="20" y="1210" class="s">注：此图聚焦本函数；字段元数据和部分 NVML 检查在上层 AddFieldWatch 中执行。</text>
+        <text x="20" y="1234" class="s">GPM 登记失败会记录错误并影响返回值；模块辅助监控或本函数内更新失败的返回处理并不相同。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>二、共享哈希表：三个变量组成一个键</h2>
+    <div class="notice"><strong>作用域要说准：</strong><code>m_entityWatchHashTable</code> 是 <code>DcgmCacheManager</code> 实例的成员，不是 C++ 全局变量；该实例内的实体字段监控共用它。它在 Cache Manager 构造函数中创建。</div>
+    <div class="cards">
+      <div class="card"><strong>1. entityGroupId</strong>实体类型，例如 <code>DCGM_FE_GPU</code>。这里不是用户创建的实体组 ID。</div>
+      <div class="card"><strong>2. entityId</strong>该类型下的具体实体 ID，例如 GPU 3 的 ID 为 <code>3</code>。</div>
+      <div class="card"><strong>3. fieldId</strong>字段 ID，例如温度字段 <code>DCGM_FI_DEV_GPU_TEMP</code>。</div>
+    </div>
+    <p>三者组成 <code>dcgm_entity_key_t</code>。<code>GetEntityWatchInfo</code> 将这个 8 字节键用于哈希表查找；本表的回调使用 <code>MurmurHash3_x86_32</code>，再通过键比较确定对应条目。</p>
+    <div class="diagram" role="img" aria-label="三元组作为键查询共享哈希表；存在则复用监控对象，不存在则创建并插入">
+      <svg viewBox="0 0 1100 330" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 15px "Segoe UI","Microsoft YaHei",sans-serif;fill:#192838}.d{font:13px "Segoe UI","Microsoft YaHei",sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#arrow2)}</style>
+        <rect x="20" y="115" width="230" height="100" class="b" fill="#eaf3fb"/>
+        <text x="135" y="146" text-anchor="middle" class="t">三元组 key</text>
+        <text x="135" y="172" text-anchor="middle" class="d">DCGM_FE_GPU + 3 + 温度</text>
+        <text x="135" y="194" text-anchor="middle" class="d">类型 + 实体 ID + 字段 ID</text>
+        <rect x="300" y="115" width="290" height="100" class="b" fill="#f1edfc"/>
+        <text x="445" y="146" text-anchor="middle" class="t">m_entityWatchHashTable</text>
+        <text x="445" y="172" text-anchor="middle" class="d">GetEntityWatchInfo(..., 1)</text>
+        <text x="445" y="194" text-anchor="middle" class="d">根据 key 查找 watchInfo</text>
+        <rect x="720" y="35" width="345" height="90" class="b" fill="#eff7e7"/>
+        <text x="892" y="67" text-anchor="middle" class="t">找到：复用已有 watchInfo</text>
+        <text x="892" y="93" text-anchor="middle" class="d">之后添加或更新该条目的 watcher</text>
+        <rect x="720" y="205" width="345" height="90" class="b" fill="#eff7e7"/>
+        <text x="892" y="237" text-anchor="middle" class="t">未找到：创建并插入 watchInfo</text>
+        <text x="892" y="263" text-anchor="middle" class="d">AllocWatchInfo → hashtable_set</text>
+        <path d="M250 165 H300" class="e"/>
+        <path d="M590 145 H650 V80 H720" class="e"/>
+        <path d="M590 185 H650 V250 H720" class="e"/>
+      </svg>
+    </div>
+    <p><code>watchInfo</code> 包含 <code>watchers</code>、<code>isWatched</code>、更新间隔、保留时间和 <code>timeSeries</code> 指针等；新建时 <code>timeSeries</code> 初始为 0，不代表调用此函数时已产生样本。</p>
+  </section>
+
+  <section>
+    <h2>三、沿用你的例子：GPU 3、GPU 4 的温度和功耗</h2>
+    <p>若这四个键此前不存在，成功执行四次后，哈希表中对应关系可以简化为：</p>
+    <table>
+      <thead><tr><th>key：entityGroupId</th><th>key：entityId</th><th>key：fieldId</th><th>value</th></tr></thead>
+      <tbody>
+        <tr><td>DCGM_FE_GPU</td><td>3</td><td>温度</td><td>watchInfo：GPU 3 温度的 watcher 等</td></tr>
+        <tr><td>DCGM_FE_GPU</td><td>3</td><td>功耗</td><td>watchInfo：GPU 3 功耗的 watcher 等</td></tr>
+        <tr><td>DCGM_FE_GPU</td><td>4</td><td>温度</td><td>watchInfo：GPU 4 温度的 watcher 等</td></tr>
+        <tr><td>DCGM_FE_GPU</td><td>4</td><td>功耗</td><td>watchInfo：GPU 4 功耗的 watcher 等</td></tr>
+      </tbody>
+    </table>
+    <p>如果另一客户端也监控 GPU 3 的温度，三元组相同：复用该行的 <code>watchInfo</code>，在它的 <code>watchers</code> 中添加或更新对应 watcher；不是把连接 ID 加进哈希键。</p>
+    <div class="warning"><strong>当前组监控调用的特别之处：</strong><code>WatchFieldGroup</code> 传入 <code>subscribeForUpdates = false</code>、<code>updateOnFirstWatch = false</code>。因此本函数不在每次注册时触发首次更新；Host Engine 在循环结束后根据标志决定是否统一调用 <code>UpdateAllFields(true)</code>。</div>
+    <p class="subtitle"><code>wereFirstWatcher</code> 的名字容易误导：这里实际根据 <code>lastQueriedUsec == 0</code> 设置，并不是简单地检查 watchers 列表是否为空。</p>
+  </section>
+
+  <section>
+    <h2>对应源码</h2>
+    <p><a href="../DCGM/dcgmlib/src/DcgmCacheManager.cpp">DcgmCacheManager.cpp</a>：<code>AddEntityFieldWatch</code>、<code>GetEntityWatchInfo</code>、<code>AllocWatchInfo</code>、<code>AddOrUpdateWatcher</code>，以及哈希表构造和回调。</p>
+    <p><a href="../DCGM/dcgmlib/src/DcgmCacheManager.h">DcgmCacheManager.h</a>：<code>m_entityWatchHashTable</code> 和 <code>dcgmcm_watch_info_t</code>；<a href="../DCGM/common/DcgmWatchTable.h">DcgmWatchTable.h</a>：<code>dcgm_entity_key_t</code>；<a href="../DCGM/dcgmlib/src/DcgmHostEngineHandler.cpp">DcgmHostEngineHandler.cpp</a>：<code>WatchFieldGroup</code>。</p>
+  </section>
+</body>
+</html>

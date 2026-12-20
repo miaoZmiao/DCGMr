@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCGM 实体组创建：业务与架构流程</title>
+  <style>
+    :root { --ink:#192838; --muted:#526577; --line:#d5e0e8; --blue:#eaf3fb; --violet:#f1edfc; --green:#eff7e7; --orange:#fff4e3; --red:#fff0ee; }
+    * { box-sizing:border-box; }
+    body { max-width:1200px; margin:auto; padding:34px 28px 60px; color:var(--ink); background:#fff; font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif; }
+    h1 { margin:0; font-size:2rem; line-height:1.3; }
+    h2 { margin:42px 0 12px; padding-bottom:8px; border-bottom:2px solid var(--line); font-size:1.45rem; }
+    h3 { margin:24px 0 8px; }
+    p { margin:9px 0; }
+    a { color:#1769aa; }
+    code { padding:2px 4px; background:#f0f4f7; border-radius:4px; font:0.91em Consolas,monospace; }
+    .subtitle,.small { color:var(--muted); }
+    .notice { margin:18px 0; padding:13px 18px; border-left:4px solid #76b900; background:#f5faef; }
+    .diagram { overflow-x:auto; padding:14px; margin:16px 0; border:1px solid var(--line); border-radius:10px; background:#fbfcfe; }
+    .diagram svg { width:100%; min-width:850px; height:auto; display:block; }
+    table { width:100%; border-collapse:collapse; margin:14px 0; }
+    th,td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:#f0f4f7; }
+    .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+    .card { border:1px solid var(--line); border-radius:8px; padding:14px 18px; }
+    .card h3 { margin:0 0 8px; }
+    ul { padding-left:22px; }
+    .sources { font-size:.94rem; }
+    @media (max-width:760px) { body { padding:22px 14px 45px; } .cards { grid-template-columns:1fr; } }
+    @media print { body { max-width:none; padding:0; } .diagram { break-inside:avoid; } .diagram svg { min-width:0; } a { color:inherit; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DCGM 实体组创建</h1>
+    <p class="subtitle">围绕 DcgmModuleCore 的端到端业务流程 · 对照当前源码</p>
+    <div class="notice"><strong>一句话：</strong>Group 是 DCGM 内存中的逻辑实体集合；Core 负责接收和编排创建请求，Group Manager 负责建组、按类型准备成员，并在成功后登记。</div>
+  </header>
+
+  <section>
+    <h2>1. 一张图看完整创建链路</h2>
+    <p>从公开 API 到 Core，再到 Group Manager；创建成功后沿响应路径返回。远程模式经过 IPC，嵌入式模式在进程内调用 Host Engine。</p>
+    <div class="diagram" role="img" aria-label="实体组创建完整请求及响应流程">
+      <svg viewBox="0 0 1080 365" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="a1" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 14px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#192838}.d{font:12px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#a1)}</style>
+        <rect x="20" y="35" width="175" height="90" class="b" fill="#eaf3fb"/><text x="107" y="68" text-anchor="middle" class="t">客户端 / 公开 API</text><text x="107" y="91" text-anchor="middle" class="d">dcgmGroupCreate</text><text x="107" y="109" text-anchor="middle" class="d">名称、类型、连接句柄</text>
+        <rect x="235" y="35" width="175" height="90" class="b" fill="#eaf3fb"/><text x="322" y="68" text-anchor="middle" class="t">封装请求并发送</text><text x="322" y="91" text-anchor="middle" class="d">Core / CREATE_GROUP</text><text x="322" y="109" text-anchor="middle" class="d">远程 IPC 或嵌入式</text>
+        <rect x="450" y="35" width="180" height="90" class="b" fill="#fff4e3"/><text x="540" y="68" text-anchor="middle" class="t">Host Engine 路由</text><text x="540" y="91" text-anchor="middle" class="d">ProcessModuleCommand</text><text x="540" y="109" text-anchor="middle" class="d">SendModuleMessage / msgCB</text>
+        <rect x="670" y="35" width="175" height="90" class="b" fill="#f1edfc"/><text x="757" y="68" text-anchor="middle" class="t">Core 消息入口</text><text x="757" y="91" text-anchor="middle" class="d">回调 → ProcessMessage</text><text x="757" y="109" text-anchor="middle" class="d">根据子命令分发</text>
+        <rect x="885" y="35" width="175" height="90" class="b" fill="#f1edfc"/><text x="972" y="68" text-anchor="middle" class="t">ProcessCreateGroup</text><text x="972" y="91" text-anchor="middle" class="d">版本检查、连接归属</text><text x="972" y="109" text-anchor="middle" class="d">调用 AddNewGroup</text>
+        <path d="M195 80 L235 80" class="e"/><path d="M410 80 L450 80" class="e"/><path d="M630 80 L670 80" class="e"/><path d="M845 80 L885 80" class="e"/>
+        <rect x="825" y="190" width="235" height="85" class="b" fill="#eff7e7"/><text x="942" y="222" text-anchor="middle" class="t">Group Manager 创建组</text><text x="942" y="245" text-anchor="middle" class="d">限制检查 → 临时对象 → 成员填充</text><text x="942" y="263" text-anchor="middle" class="d">全部成功后登记到组表</text>
+        <rect x="540" y="190" width="235" height="85" class="b" fill="#f1edfc"/><text x="657" y="222" text-anchor="middle" class="t">Core 回填业务结果</text><text x="657" y="245" text-anchor="middle" class="d">成功：newGroupId / cmdRet</text><text x="657" y="263" text-anchor="middle" class="d">失败：写入 cmdRet</text>
+        <rect x="255" y="190" width="235" height="85" class="b" fill="#eaf3fb"/><text x="372" y="222" text-anchor="middle" class="t">API 检查两层状态</text><text x="372" y="245" text-anchor="middle" class="d">先检查外层，再检查 cmdRet</text><text x="372" y="263" text-anchor="middle" class="d">均成功才返回 groupId</text>
+        <rect x="20" y="190" width="185" height="85" class="b" fill="#eff7e7"/><text x="112" y="222" text-anchor="middle" class="t">客户端得到结果</text><text x="112" y="245" text-anchor="middle" class="d">成功：组 ID</text><text x="112" y="263" text-anchor="middle" class="d">失败：对应错误码</text>
+        <path d="M972 125 L972 190" class="e"/><path d="M825 232 L775 232" class="e"/><path d="M540 232 L490 232" class="e"/><path d="M255 232 L205 232" class="e"/>
+        <text x="20" y="322" class="d">注：此图展示普通创建组路径；Core 是 Host Engine 中已注册的常驻模块。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Group Manager：从临时对象到入表</h2>
+    <p>这张图补上原图省略的创建边界：先构造临时对象、准备成员，<strong>全部成功后才加入组表</strong>。</p>
+    <div class="diagram" role="img" aria-label="Group Manager 创建、填充、登记和失败处理流程">
+      <svg viewBox="0 0 1080 415" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="a2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 14px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#192838}.d{font:12px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#a2)}</style>
+        <rect x="20" y="35" width="185" height="78" class="b" fill="#fff4e3"/><text x="112" y="65" text-anchor="middle" class="t">加锁 + 上限检查</text><text x="112" y="90" text-anchor="middle" class="d">最多 64 个组</text>
+        <rect x="245" y="35" width="185" height="78" class="b" fill="#eff7e7"/><text x="337" y="65" text-anchor="middle" class="t">分配组 ID</text><text x="337" y="90" text-anchor="middle" class="d">创建临时 GroupInfo</text>
+        <rect x="470" y="35" width="185" height="78" class="b" fill="#f1edfc"/><text x="562" y="65" text-anchor="middle" class="t">判断组类型</text><text x="562" y="90" text-anchor="middle" class="d">空组 / 自动填充组</text>
+        <rect x="710" y="20" width="335" height="72" class="b" fill="#eaf3fb"/><text x="877" y="49" text-anchor="middle" class="t">空组</text><text x="877" y="72" text-anchor="middle" class="d">无需查询成员，直接进入登记</text>
+        <rect x="710" y="135" width="335" height="86" class="b" fill="#eaf3fb"/><text x="877" y="165" text-anchor="middle" class="t">自动填充组</text><text x="877" y="188" text-anchor="middle" class="d">Host Engine 查询实体 → 校验并逐个添加</text><text x="877" y="207" text-anchor="middle" class="d">模块未加载：该类成员跳过，允许继续</text>
+        <rect x="710" y="285" width="335" height="88" class="b" fill="#eff7e7"/><text x="877" y="315" text-anchor="middle" class="t">成功：登记组</text><text x="877" y="338" text-anchor="middle" class="d">mGroupIdMap[groupId] = GroupInfo</text><text x="877" y="357" text-anchor="middle" class="d">数量加一 → 返回 groupId</text>
+        <rect x="250" y="285" width="370" height="88" class="b" fill="#fff0ee"/><text x="435" y="315" text-anchor="middle" class="t">失败：不登记半成品组</text><text x="435" y="338" text-anchor="middle" class="d">临时对象释放，错误码返回</text><text x="435" y="357" text-anchor="middle" class="d">已分配的 ID 可能被消耗，后续 ID 不保证连续</text>
+        <path d="M205 74 L245 74" class="e"/><path d="M430 74 L470 74" class="e"/><path d="M655 56 L710 56" class="e"/><path d="M562 113 L562 178 L710 178" class="e"/><path d="M1020 92 L1060 92 L1060 329 L1045 329" class="e"/><path d="M877 221 L877 285" class="e"/><path d="M710 195 L435 195 L435 285" class="e"/><text x="500" y="188" class="d">查询或添加出错</text>
+      </svg>
+    </div>
+    <p class="small">组 ID 在填充之前分配；创建成功后不会因为名字相同而在此函数中自动查重。具体调用仍应检查返回值。</p>
+  </section>
+
+  <section>
+    <h2>3. 组类型决定成员从哪里来</h2>
+    <div class="diagram" role="img" aria-label="组类型分支与实体来源">
+      <svg viewBox="0 0 1080 310" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="a3" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 14px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#192838}.d{font:12px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#a3)}</style>
+        <rect x="20" y="85" width="200" height="95" class="b" fill="#f1edfc"/><text x="120" y="120" text-anchor="middle" class="t">AddNewGroup(type)</text><text x="120" y="145" text-anchor="middle" class="d">根据类型选择成员范围</text>
+        <rect x="300" y="20" width="220" height="62" class="b" fill="#eaf3fb"/><text x="410" y="48" text-anchor="middle" class="t">EMPTY</text><text x="410" y="68" text-anchor="middle" class="d">不自动添加成员</text>
+        <rect x="300" y="105" width="220" height="62" class="b" fill="#eaf3fb"/><text x="410" y="133" text-anchor="middle" class="t">GPU / GPU_I / GPU_CI</text><text x="410" y="153" text-anchor="middle" class="d">分别查询对应实体类型</text>
+        <rect x="300" y="190" width="220" height="62" class="b" fill="#eaf3fb"/><text x="410" y="218" text-anchor="middle" class="t">NVSWITCHES</text><text x="410" y="238" text-anchor="middle" class="d">查询 Switch 实体</text>
+        <rect x="610" y="105" width="200" height="62" class="b" fill="#fff4e3"/><text x="710" y="133" text-anchor="middle" class="t">Host Engine</text><text x="710" y="153" text-anchor="middle" class="d">按实体类型分流</text>
+        <rect x="870" y="65" width="190" height="62" class="b" fill="#eff7e7"/><text x="965" y="92" text-anchor="middle" class="t">Cache Manager</text><text x="965" y="112" text-anchor="middle" class="d">GPU / MIG 实体</text>
+        <rect x="870" y="165" width="190" height="62" class="b" fill="#eff7e7"/><text x="965" y="192" text-anchor="middle" class="t">NvSwitch 模块</text><text x="965" y="212" text-anchor="middle" class="d">Switch 实体</text>
+        <path d="M220 105 L300 51" class="e"/><path d="M220 132 L300 136" class="e"/><path d="M220 160 L300 221" class="e"/><path d="M520 136 L610 136" class="e"/><path d="M520 221 L570 221 L570 155 L610 155" class="e"/><path d="M810 120 L870 96" class="e"/><path d="M810 151 L870 196" class="e"/>
+        <text x="20" y="288" class="d">EVERYTHING 当前依次处理 GPU、Switch、GPU Instance、Compute Instance，并不等于代码覆盖了所有实体类型。</text>
+      </svg>
+    </div>
+    <p>每个实体添加前会检查状态、重复项和组成员上限（1024）。查询结果为空时仍可能创建成功；目标模块返回 <code>MODULE_NOT_LOADED</code> 时，该类实体会被跳过。</p>
+  </section>
+
+  <section>
+    <h2>4. 系统默认组 ≠ 用户默认填充组</h2>
+    <div class="cards">
+      <article class="card" style="background:var(--orange)">
+        <h3>Host Engine 启动时创建的系统默认组</h3>
+        <p>由 <code>CreateDefaultGroups()</code> 创建系统 GPU 组和 NVSwitch 组，归属 <code>DCGM_CONNECTION_ID_NONE</code>。</p>
+        <p>对这两个特殊组查询成员时，Group Manager 会重新向 Host Engine 查询当前实体；Core 不允许通过普通接口增删成员或销毁它们。</p>
+      </article>
+      <article class="card" style="background:var(--blue)">
+        <h3>用户创建的默认填充组</h3>
+        <p>客户端使用 <code>DCGM_GROUP_DEFAULT</code> 创建的是一个新组；创建时查询 GPU 并填充成员。</p>
+        <p>它是普通用户组，不等同于系统默认 GPU 组。普通组查询基于保存的成员列表，活动实体查询还会做过滤。</p>
+      </article>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 连接归属、断连与返回结果</h2>
+    <table>
+      <thead><tr><th>问题</th><th>流程 / 结论</th></tr></thead>
+      <tbody>
+        <tr><td>普通连接创建组</td><td>Core 使用请求的连接 ID 作为组归属；客户端断开时，Group Manager 按连接查找并移除对应组，随后执行组删除回调。</td></tr>
+        <tr><td>设置 persistAfterDisconnect</td><td>Core 将组归属设为 <code>DCGM_CONNECTION_ID_NONE</code>，不随原连接断开而按该连接清理；这不是进程重启持久化。</td></tr>
+        <tr><td>外层返回值</td><td>覆盖消息传输、路由、版本检查等处理结果；例如消息版本不匹配直接返回错误。</td></tr>
+        <tr><td>业务返回值 cmdRet</td><td>创建业务失败时，Core 可以返回外层 <code>DCGM_ST_OK</code>，同时把实际错误写入 <code>cmdRet</code>；API 需分别检查。</td></tr>
+        <tr><td>创建成功意味着什么</td><td>组已入表并得到 ID；不保证组内一定有实体，也不保证被跳过的模块对应实体已加入。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>6. 典型场景：创建默认填充 GPU 的用户组</h2>
+    <div class="notice">
+      <strong>示例条件：</strong>连接 C1、未设置断连后保留；调用 <code>dcgmGroupCreate(..., DCGM_GROUP_DEFAULT, "training", ...)</code>；假设当前 GPU 0 和 GPU 1 状态可用。
+      <p>API 封装请求 → Host Engine 路由到 Core → Core 确认归属 C1 → Group Manager 分配 ID 并创建临时组 → 查询并校验 GPU 0、1 → 成功入表 → API 检查两层状态并返回 ID → C1 断连时按连接清理该普通组。</p>
+      <span class="small">连接名、设备及 ID 均为示例，实际结果以运行环境为准。</span>
+    </div>
+  </section>
+
+  <section class="sources">
+    <h2>源码索引</h2>
+    <ul>
+      <li><a href="../DCGM/dcgmlib/src/DcgmApi.cpp">DcgmApi.cpp</a>：公开 API 实现、请求封装及返回状态检查。</li>
+      <li><a href="../DCGM/dcgmlib/src/DcgmHostEngineHandler.cpp">DcgmHostEngineHandler.cpp</a>：模块路由、实体查询、断连处理及默认组初始化。</li>
+      <li><a href="../DCGM/modules/core/DcgmModuleCore.cpp">DcgmModuleCore.cpp</a>：Core 子命令分发、创建组处理与默认组保护。</li>
+      <li><a href="../DCGM/dcgmlib/src/DcgmGroupManager.inl">DcgmGroupManager.inl</a>：组创建、自动填充、入表、动态默认组及删除。</li>
+      <li><a href="../DCGM/dcgmlib/src/DcgmGroupManager.h">DcgmGroupManager.h</a>、<a href="../DCGM/dcgmlib/dcgm_structs.h">dcgm_structs.h</a>：对象结构、组类型及数量上限。</li>
+      <li><a href="../DCGM/dcgmlib/src/tests/DcgmGroupManagerTests.cpp">DcgmGroupManagerTests.cpp</a>：默认填充失败时不留下组记录等测试。</li>
+    </ul>
+    <p>阅读建议：先讲第 1 张图明确责任，再用第 2、3 张图展开成员来源和创建边界，最后讲清两种默认组与断连语义。</p>
+  </section>
+</body>
+</html>

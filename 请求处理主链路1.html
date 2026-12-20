@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>请求处理主链路1</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  .po-viewer { position: relative; width: 100%; height: 100%; overflow: hidden; background: #f2f3f5; }
+  .po-scroller {
+    position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+    overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  }
+  .po-scroller.can-pan { cursor: grab; }
+  .po-scroller.can-pan.is-dragging { cursor: grabbing; user-select: none; }
+  .po-stage { position: relative; }
+  .po-stage > svg { position: absolute; left: 0; top: 0; display: block; }
+  .po-toolbar {
+    position: absolute; top: 16px; left: 50%; z-index: 2;
+    display: flex; align-items: center; gap: 2px;
+    height: 40px; padding: 0 6px; border-radius: 8px;
+    background: #fff; color: #1f2329;
+    box-shadow: 0 4px 16px rgba(31, 35, 41, 0.12), 0 0 1px rgba(31, 35, 41, 0.2);
+    transform: translateX(-50%);
+    opacity: 0; pointer-events: none;
+    transition: opacity .16s ease;
+  }
+  .po-viewer.is-active .po-toolbar,
+  .po-viewer.is-touch .po-toolbar { opacity: 1; pointer-events: auto; }
+  .po-toolbar button {
+    display: flex; align-items: center; justify-content: center;
+    height: 28px; min-width: 28px; padding: 0 8px;
+    border: 0; border-radius: 6px; background: transparent;
+    color: inherit; cursor: pointer;
+    font: 500 13px/28px -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .po-toolbar button:hover { background: #f2f3f5; }
+  .po-toolbar button:focus-visible { outline: 2px solid #067bef; outline-offset: 1px; }
+  .po-toolbar button:disabled { color: #c0c4cc; cursor: default; background: transparent; }
+  .po-zoom-label { min-width: 64px; }
+</style>
+</head>
+<body>
+<div class="po-viewer" id="po-viewer">
+  <div class="po-toolbar" id="po-toolbar">
+    <button type="button" id="po-zoom-out" aria-label="缩小">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+    <button type="button" class="po-zoom-label" id="po-zoom-label" title="恢复原始大小">100%</button>
+    <button type="button" id="po-zoom-in" aria-label="放大">
+      <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+  <div class="po-scroller" id="po-scroller">
+    <div class="po-stage" id="po-stage"></div>
+  </div>
+</div>
+<script>
+(function () {
+  var SVG_MARKUP = "\u003csvg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svgjs=\"http://svgjs.com/svgjs\" id=\"SvgjsSvg1006\" width=\"1447.2\" height=\"339.20000000000005\" version=\"1.1\" viewBox=\"-25 -25 1447.2 339.20000000000005\">\u003cdefs id=\"SvgjsDefs1007\">\u003cpattern patternUnits=\"userSpaceOnUse\" id=\"pattern_mark_0\" width=\"300\" height=\"300\">\u003ctext x=\"150\" y=\"100\" fill=\"rgba(229,229,229,0.8)\" font-size=\"18\" transform=\"rotate(-45, 150, 150)\" style=\"dominant-baseline: middle; text-anchor: middle;\"/>\u003c/pattern>\u003cpattern patternUnits=\"userSpaceOnUse\" id=\"pattern_mark_1\" width=\"300\" height=\"300\">\u003ctext x=\"150\" y=\"200\" fill=\"rgba(229,229,229,0.8)\" font-size=\"18\" transform=\"rotate(-45, 150, 150)\" style=\"dominant-baseline: middle; text-anchor: middle;\"/>\u003c/pattern>\u003cmarker id=\"SvgjsMarker1074\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1075\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4b5f7d\" stroke=\"#4b5f7d\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1078\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1079\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4b5f7d\" stroke=\"#4b5f7d\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1082\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1083\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4b5f7d\" stroke=\"#4b5f7d\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1086\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1087\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4b5f7d\" stroke=\"#4b5f7d\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1090\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1091\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4b5f7d\" stroke=\"#4b5f7d\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1094\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1095\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4b5f7d\" stroke=\"#4b5f7d\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1098\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1099\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4b5f7d\" stroke=\"#4b5f7d\" stroke-width=\"1\"/>\u003c/marker>\u003cmarker id=\"SvgjsMarker1102\" markerWidth=\"13\" markerHeight=\"9\" refX=\"9.5\" refY=\"4.5\" viewBox=\"0 0 13 9\" orient=\"auto\" markerUnits=\"userSpaceOnUse\" stroke-dasharray=\"0,0\">\u003cpath id=\"SvgjsPath1103\" d=\"M0,0 L13,4.5 L0,9 L0,0\" fill=\"#4b5f7d\" stroke=\"#4b5f7d\" stroke-width=\"1\"/>\u003c/marker>\u003c/defs>\u003crect id=\"svgbackgroundid\" width=\"1447.2\" height=\"339.20000000000005\" fill=\"transparent\" x=\"-25\" y=\"-25\"/>\u003crect id=\"SvgjsRect1009\" width=\"1447.2\" height=\"339.20000000000005\" fill=\"url(#pattern_mark_0)\" x=\"-25\" y=\"-25\"/>\u003crect id=\"SvgjsRect1010\" width=\"1447.2\" height=\"339.20000000000005\" fill=\"url(#pattern_mark_1)\" x=\"-25\" y=\"-25\"/>\u003cg id=\"SvgjsG1011\" transform=\"translate(0.6000000000000014,0.6000000000000014)\">\u003cpath id=\"SvgjsPath1012\" d=\"M 0 10Q 0 0 10 0L 186 0Q 196 0 196 10L 196 82Q 196 92 186 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(184,196,208,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#eef3f8\"/>\u003cg id=\"SvgjsG1013\">\u003ctext id=\"SvgjsText1014\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"176px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 98, 46)\">\u003ctspan id=\"SvgjsTspan1015\" x=\"97.99609375\" y=\"33.8\" style=\"\" dominant-baseline=\"alphabetic\">客户端 / API\u003c/tspan>\u003ctspan id=\"SvgjsTspan1016\" x=\"98\" y=\"51.3\" style=\"\" dominant-baseline=\"alphabetic\">构造 Core 消息\u003c/tspan>\u003ctspan id=\"SvgjsTspan1017\" x=\"98\" y=\"68.8\" style=\"\" dominant-baseline=\"alphabetic\">moduleId / payload\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1018\" transform=\"translate(236.6,0.6000000000000014)\">\u003cpath id=\"SvgjsPath1019\" d=\"M 0 10Q 0 0 10 0L 186 0Q 196 0 196 10L 196 82Q 196 92 186 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(200,184,154,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#fff2d6\"/>\u003cg id=\"SvgjsG1020\">\u003ctext id=\"SvgjsText1021\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"176px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 98, 46)\">\u003ctspan id=\"SvgjsTspan1022\" x=\"97.99609375\" y=\"33.8\" style=\"\" dominant-baseline=\"alphabetic\">ProcessModuleCommand\u003c/tspan>\u003ctspan id=\"SvgjsTspan1023\" x=\"98\" y=\"51.3\" style=\"\" dominant-baseline=\"alphabetic\">检查模块状态\u003c/tspan>\u003ctspan id=\"SvgjsTspan1024\" x=\"98\" y=\"68.8\" style=\"\" dominant-baseline=\"alphabetic\">确定分发目标\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1025\" transform=\"translate(472.6,0.6000000000000014)\">\u003cpath id=\"SvgjsPath1026\" d=\"M 0 10Q 0 0 10 0L 186 0Q 196 0 196 10L 196 82Q 196 92 186 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(200,184,154,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#fff2d6\"/>\u003cg id=\"SvgjsG1027\">\u003ctext id=\"SvgjsText1028\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"176px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 98, 46)\">\u003ctspan id=\"SvgjsTspan1029\" x=\"98\" y=\"33.8\" style=\"\" dominant-baseline=\"alphabetic\">SendModuleMessage\u003c/tspan>\u003ctspan id=\"SvgjsTspan1030\" x=\"98\" y=\"51.3\" style=\"\" dominant-baseline=\"alphabetic\">调用模块表\u003c/tspan>\u003ctspan id=\"SvgjsTspan1031\" x=\"98\" y=\"68.8\" style=\"\" dominant-baseline=\"alphabetic\">中的 msgCB\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1032\" transform=\"translate(708.6,0.6000000000000014)\">\u003cpath id=\"SvgjsPath1033\" d=\"M 0 10Q 0 0 10 0L 215.333 0Q 225.333 0 225.333 10L 225.333 82Q 225.333 92 215.333 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(184,174,200,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#efe8f8\"/>\u003cg id=\"SvgjsG1034\">\u003ctext id=\"SvgjsText1035\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"206px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 113, 46)\">\u003ctspan id=\"SvgjsTspan1036\" x=\"112.99609375\" y=\"33.8\" style=\"\" dominant-baseline=\"alphabetic\">Core 消息回调\u003c/tspan>\u003ctspan id=\"SvgjsTspan1037\" x=\"112.99609375\" y=\"51.3\" style=\"\" dominant-baseline=\"alphabetic\">dcgm_core_process_message\u003c/tspan>\u003ctspan id=\"SvgjsTspan1038\" x=\"113\" y=\"68.8\" style=\"\" dominant-baseline=\"alphabetic\">C ABI 入口\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1039\" transform=\"translate(959.2666666666668,0.6000000000000014)\">\u003cpath id=\"SvgjsPath1040\" d=\"M 0 10Q 0 0 10 0L 186 0Q 196 0 196 10L 196 82Q 196 92 186 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(184,174,200,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#efe8f8\"/>\u003cg id=\"SvgjsG1041\">\u003ctext id=\"SvgjsText1042\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"176px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 98, 46)\">\u003ctspan id=\"SvgjsTspan1043\" x=\"98\" y=\"33.8\" style=\"\" dominant-baseline=\"alphabetic\">PassMessageToModule\u003c/tspan>\u003ctspan id=\"SvgjsTspan1044\" x=\"98\" y=\"51.3\" style=\"\" dominant-baseline=\"alphabetic\">异常保护包装\u003c/tspan>\u003ctspan id=\"SvgjsTspan1045\" x=\"98\" y=\"68.8\" style=\"\" dominant-baseline=\"alphabetic\">再调度函数\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1046\" transform=\"translate(1200.6,0.6000000000000014)\">\u003cpath id=\"SvgjsPath1047\" d=\"M 0 10Q 0 0 10 0L 186 0Q 196 0 196 10L 196 82Q 196 92 186 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(184,174,200,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#efe8f8\"/>\u003cg id=\"SvgjsG1048\">\u003ctext id=\"SvgjsText1049\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"176px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 98, 46)\">\u003ctspan id=\"SvgjsTspan1050\" x=\"97.99609375\" y=\"33.8\" style=\"\" dominant-baseline=\"alphabetic\">Core::ProcessMessage\u003c/tspan>\u003ctspan id=\"SvgjsTspan1051\" x=\"97.99609375\" y=\"51.3\" style=\"\" dominant-baseline=\"alphabetic\">检查 moduleId\u003c/tspan>\u003ctspan id=\"SvgjsTspan1052\" x=\"98\" y=\"68.8\" style=\"\" dominant-baseline=\"alphabetic\">按 subcommand 分发\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1053\" transform=\"translate(1200.6,196.6)\">\u003cpath id=\"SvgjsPath1054\" d=\"M 0 10Q 0 0 10 0L 186 0Q 196 0 196 10L 196 82Q 196 92 186 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(184,196,208,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#eef3f8\"/>\u003cg id=\"SvgjsG1055\">\u003ctext id=\"SvgjsText1056\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"176px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 98, 46)\">\u003ctspan id=\"SvgjsTspan1057\" x=\"97.99609375\" y=\"42.8\" style=\"\" dominant-baseline=\"alphabetic\">ProcessXxx 业务处理\u003c/tspan>\u003ctspan id=\"SvgjsTspan1058\" x=\"98\" y=\"60.3\" style=\"\" dominant-baseline=\"alphabetic\">调用管理器 / 转发专业模块\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1059\" transform=\"translate(708.6,196.6)\">\u003cpath id=\"SvgjsPath1060\" d=\"M 0 10Q 0 0 10 0L 186 0Q 196 0 196 10L 196 82Q 196 92 186 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(176,200,172,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#e8f5e4\"/>\u003cg id=\"SvgjsG1061\">\u003ctext id=\"SvgjsText1062\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"176px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 98, 46)\">\u003ctspan id=\"SvgjsTspan1063\" x=\"98\" y=\"33.8\" style=\"\" dominant-baseline=\"alphabetic\">组装 Core 响应\u003c/tspan>\u003ctspan id=\"SvgjsTspan1064\" x=\"97.99609375\" y=\"51.3\" style=\"\" dominant-baseline=\"alphabetic\">外层状态、cmdRet、\u003c/tspan>\u003ctspan id=\"SvgjsTspan1065\" x=\"98\" y=\"68.8\" style=\"\" dominant-baseline=\"alphabetic\">payload\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1066\" transform=\"translate(263.2666666666667,196.6)\">\u003cpath id=\"SvgjsPath1067\" d=\"M 0 10Q 0 0 10 0L 186 0Q 196 0 196 10L 196 82Q 196 92 186 92L 10 92Q 0 92 0 82Z\" stroke=\"rgba(184,196,208,1)\" stroke-width=\"1.2\" fill-opacity=\"1\" fill=\"#eef3f8\"/>\u003cg id=\"SvgjsG1068\">\u003ctext id=\"SvgjsText1069\" font-family=\"微软雅黑\" text-anchor=\"middle\" font-size=\"14px\" width=\"176px\" fill=\"#333333\" font-weight=\"400\" align=\"middle\" lineHeight=\"125%\" letterSpacing=\"normal\" anchor=\"middle\" family=\"微软雅黑\" size=\"14px\" weight=\"400\" font-style=\"\" opacity=\"1\" transform=\"rotate(0, 98, 46)\">\u003ctspan id=\"SvgjsTspan1070\" x=\"97.99609375\" y=\"42.8\" style=\"\" dominant-baseline=\"alphabetic\">Host Engine 返回响应\u003c/tspan>\u003ctspan id=\"SvgjsTspan1071\" x=\"98\" y=\"60.3\" style=\"\" dominant-baseline=\"alphabetic\">回到 API / 客户端\u003c/tspan>\u003c/text>\u003c/g>\u003c/g>\u003cg id=\"SvgjsG1072\">\u003cpath id=\"SvgjsPath1073\" d=\"M197.2 46.6L233.29999999999998 46.6\" stroke=\"#4b5f7d\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1074)\"/>\u003c/g>\u003cg id=\"SvgjsG1076\">\u003cpath id=\"SvgjsPath1077\" d=\"M433.20000000000005 46.6L469.3 46.6\" stroke=\"#4b5f7d\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1078)\"/>\u003c/g>\u003cg id=\"SvgjsG1080\">\u003cpath id=\"SvgjsPath1081\" d=\"M669.2 46.6L705.3000000000001 46.6\" stroke=\"#4b5f7d\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1082)\"/>\u003c/g>\u003cg id=\"SvgjsG1084\">\u003cpath id=\"SvgjsPath1085\" d=\"M934.5333333333334 46.6L955.9666666666668 46.6\" stroke=\"#4b5f7d\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1086)\"/>\u003c/g>\u003cg id=\"SvgjsG1088\">\u003cpath id=\"SvgjsPath1089\" d=\"M1155.8666666666666 46.6L1197.3 46.6\" stroke=\"#4b5f7d\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1090)\"/>\u003c/g>\u003cg id=\"SvgjsG1092\">\u003cpath id=\"SvgjsPath1093\" d=\"M1298.6 93.19999999999999L1298.6 193.29999999999998\" stroke=\"#4b5f7d\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1094)\"/>\u003c/g>\u003cg id=\"SvgjsG1096\">\u003cpath id=\"SvgjsPath1097\" d=\"M1200 242.6L907.9 242.6\" stroke=\"#4b5f7d\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1098)\"/>\u003c/g>\u003cg id=\"SvgjsG1100\">\u003cpath id=\"SvgjsPath1101\" d=\"M708 242.6L462.5666666666667 242.6\" stroke=\"#4b5f7d\" stroke-width=\"1.5\" fill=\"none\" marker-end=\"url(#SvgjsMarker1102)\"/>\u003c/g>\u003cg id=\"SvgjsG1104\"/>\u003c/svg>";
+  var BASE_W = 1447.2;
+  var BASE_H = 339.20000000000005;
+  var MIN = 25;
+  var MAX = 400;
+  var STEP = 25;
+  var percent = 100;
+  var viewer = document.getElementById("po-viewer");
+  var scroller = document.getElementById("po-scroller");
+  var stage = document.getElementById("po-stage");
+  var label = document.getElementById("po-zoom-label");
+  var btnOut = document.getElementById("po-zoom-out");
+  var btnIn = document.getElementById("po-zoom-in");
+
+  var holder = document.createElement("div");
+  holder.innerHTML = SVG_MARKUP;
+  var nodes = holder.childNodes;
+  while (nodes.length) {
+    stage.appendChild(nodes[0]);
+  }
+  var svgNodes = [];
+  var child = stage.firstElementChild;
+  while (child) {
+    if (child.tagName && child.tagName.toLowerCase() === "svg") svgNodes.push(child);
+    child = child.nextElementSibling;
+  }
+
+  function scaleOf() {
+    return percent / 100;
+  }
+  function paintSvg(scale) {
+    for (var i = 0; i < svgNodes.length; i++) {
+      svgNodes[i].style.width = BASE_W + "px";
+      svgNodes[i].style.height = BASE_H + "px";
+      svgNodes[i].style.transformOrigin = "0 0";
+      svgNodes[i].style.transform = "scale(" + scale + ")";
+    }
+  }
+  function apply(anchor) {
+    var scale = scaleOf();
+    var cw = BASE_W * scale;
+    var ch = BASE_H * scale;
+    var vw = scroller.clientWidth;
+    var vh = scroller.clientHeight;
+    stage.style.width = cw + "px";
+    stage.style.height = ch + "px";
+    paintSvg(scale);
+    stage.style.marginLeft = Math.max(0, (vw - cw) / 2) + "px";
+    stage.style.marginTop = Math.max(0, (vh - ch) / 2) + "px";
+    label.textContent = percent + "%";
+    btnOut.disabled = percent <= MIN;
+    btnIn.disabled = percent >= MAX;
+    scroller.classList.toggle("can-pan", cw > vw + 1 || ch > vh + 1);
+    if (anchor) {
+      scroller.scrollLeft = anchor.x * scale - anchor.vx;
+      scroller.scrollTop = anchor.y * scale - anchor.vy;
+    } else {
+      if (cw <= vw) scroller.scrollLeft = 0;
+      if (ch <= vh) scroller.scrollTop = 0;
+    }
+  }
+  function setPercent(next, keepCenter) {
+    next = Math.round(next / STEP) * STEP;
+    if (next < MIN) next = MIN;
+    if (next > MAX) next = MAX;
+    var anchor = null;
+    if (keepCenter && next !== percent) {
+      var scale = scaleOf();
+      var vw = scroller.clientWidth;
+      var vh = scroller.clientHeight;
+      var ml = parseFloat(stage.style.marginLeft) || 0;
+      var mt = parseFloat(stage.style.marginTop) || 0;
+      anchor = {
+        x: (scroller.scrollLeft + vw / 2 - ml) / (scale || 1),
+        y: (scroller.scrollTop + vh / 2 - mt) / (scale || 1),
+        vx: vw / 2,
+        vy: vh / 2
+      };
+    }
+    percent = next;
+    apply(anchor);
+  }
+
+  btnOut.addEventListener("click", function () { setPercent(percent - STEP, true); });
+  btnIn.addEventListener("click", function () { setPercent(percent + STEP, true); });
+  label.addEventListener("click", function () { setPercent(100, true); });
+
+  var touchMq = window.matchMedia("(hover: none), (pointer: coarse)");
+  function syncTouch() {
+    if (touchMq.matches) viewer.classList.add("is-touch");
+    else viewer.classList.remove("is-touch");
+  }
+  syncTouch();
+  if (touchMq.addEventListener) touchMq.addEventListener("change", syncTouch);
+  else if (touchMq.addListener) touchMq.addListener(syncTouch);
+  if (!touchMq.matches) {
+    var showBar = function () { viewer.classList.add("is-active"); };
+    var hideBar = function () { viewer.classList.remove("is-active"); };
+    viewer.addEventListener("mouseenter", showBar);
+    viewer.addEventListener("mousemove", showBar);
+    viewer.addEventListener("mouseleave", hideBar);
+  }
+
+  var dragging = false;
+  var moved = false;
+  var startX = 0;
+  var startY = 0;
+  var startL = 0;
+  var startT = 0;
+  var pointerId = null;
+  scroller.addEventListener("pointerdown", function (e) {
+    if (!scroller.classList.contains("can-pan")) return;
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    dragging = true;
+    moved = false;
+    startX = e.clientX;
+    startY = e.clientY;
+    startL = scroller.scrollLeft;
+    startT = scroller.scrollTop;
+    pointerId = e.pointerId;
+  });
+  scroller.addEventListener("pointermove", function (e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    var dx = e.clientX - startX;
+    var dy = e.clientY - startY;
+    if (!moved) {
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      moved = true;
+      scroller.classList.add("is-dragging");
+      if (scroller.setPointerCapture) scroller.setPointerCapture(pointerId);
+    }
+    scroller.scrollLeft = startL - dx;
+    scroller.scrollTop = startT - dy;
+    e.preventDefault();
+  });
+  function endDrag(e) {
+    if (!dragging) return;
+    if (e && pointerId != null && e.pointerId !== pointerId) return;
+    dragging = false;
+    moved = false;
+    scroller.classList.remove("is-dragging");
+    pointerId = null;
+  }
+  scroller.addEventListener("pointerup", endDrag);
+  scroller.addEventListener("pointercancel", endDrag);
+  scroller.addEventListener("dragstart", function (e) { e.preventDefault(); });
+  window.addEventListener("resize", function () { apply(); });
+  apply();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCGM 断连删除 Watch：完整流程</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { max-width: 1120px; margin: auto; padding: 36px 26px 60px; color: #192838; font: 16px/1.7 "Segoe UI", "Microsoft YaHei", sans-serif; }
+    h1 { margin: 0; font-size: 2rem; }
+    h2 { margin: 30px 0 12px; }
+    p { margin: 10px 0; }
+    code { padding: 2px 4px; background: #eef3f6; border-radius: 4px; font: .92em Consolas, monospace; overflow-wrap: anywhere; }
+    a { color: #1769aa; }
+    .subtitle { color: #526577; }
+    .notice { margin: 20px 0; padding: 14px 18px; border-left: 4px solid #76b900; background: #f5faef; }
+    .warning { margin: 16px 0; padding: 12px 16px; border-left: 4px solid #d38c2d; background: #fff8ed; }
+    .diagram { overflow-x: auto; padding: 16px; border: 1px solid #d5e0e8; border-radius: 10px; background: #fbfcfe; }
+    svg { display: block; width: 100%; min-width: 920px; height: auto; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+    th, td { padding: 10px 12px; border: 1px solid #d5e0e8; text-align: left; }
+    th { background: #f1f5f8; }
+    @media (max-width: 760px) { body { padding: 22px 14px; } }
+    @media print { body { max-width: none; padding: 0; } svg { min-width: 0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>断连删除 Watch：完整流程</h1>
+    <p class="subtitle">从 DcgmCacheManager::OnConnectionRemoveImpl(connectionId) 开始</p>
+    <div class="notice"><strong>核心：</strong>先删除目标 Watcher 的动态组配置，再扫描整张字段监控表；对每个字段，只移除与断连客户端匹配的 Watcher。</div>
+  </header>
+
+  <section>
+    <h2>一张图：从断连连接到字段监控清理</h2>
+    <div class="diagram" role="img" aria-label="断连删除 Watch 的完整流程，包括 meta group 配置清理、遍历哈希表、查找并移除连接对应的 watcher、剩余 watcher 的分支和缓存处理">
+      <svg viewBox="0 0 1200 1600" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker>
+        </defs>
+        <style>
+          .b { rx: 9; stroke: #9babb8; stroke-width: 1.3; }
+          .t { font: bold 16px "Segoe UI","Microsoft YaHei",sans-serif; fill: #192838; }
+          .d { font: 14px "Segoe UI","Microsoft YaHei",sans-serif; fill: #354d5e; }
+          .s { font: 13px "Segoe UI","Microsoft YaHei",sans-serif; fill: #354d5e; }
+          .e { stroke: #536b7c; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+          .join { stroke: #536b7c; stroke-width: 2; fill: none; }
+        </style>
+
+        <rect x="325" y="15" width="510" height="70" class="b" fill="#eaf3fb"/>
+        <text x="580" y="43" text-anchor="middle" class="t">OnConnectionRemoveImpl(connectionId)</text>
+        <text x="580" y="66" text-anchor="middle" class="d">构造目标 Watcher：客户端类型 + connectionId</text>
+        <path d="M580 85 V105" class="e"/>
+
+        <rect x="325" y="105" width="510" height="90" class="b" fill="#f1edfc"/>
+        <text x="580" y="134" text-anchor="middle" class="t">① 清理动态组监控配置</text>
+        <text x="580" y="158" text-anchor="middle" class="d">加锁遍历 m_metaGroupWatchedFields</text>
+        <text x="580" y="180" text-anchor="middle" class="d">删除 Watcher 匹配的记录</text>
+        <path d="M580 195 V215" class="e"/>
+
+        <rect x="325" y="215" width="510" height="90" class="b" fill="#f1edfc"/>
+        <text x="580" y="244" text-anchor="middle" class="t">② 获取所有字段监控对象</text>
+        <text x="580" y="268" text-anchor="middle" class="d">加锁遍历 m_entityWatchHashTable</text>
+        <text x="580" y="290" text-anchor="middle" class="d">将 watchInfo 指针放入本地列表，随后释放锁</text>
+        <path d="M580 305 V325" class="e"/>
+
+        <path d="M580 325 L690 385 L580 445 L470 385 Z" fill="#fff4e3" stroke="#9babb8" stroke-width="1.3"/>
+        <text x="580" y="378" text-anchor="middle" class="t">A：还有下一个</text>
+        <text x="580" y="401" text-anchor="middle" class="t">watchInfo？</text>
+        <rect x="850" y="350" width="270" height="70" class="b" fill="#eaf3fb"/>
+        <text x="985" y="379" text-anchor="middle" class="t">没有：函数结束</text>
+        <text x="985" y="402" text-anchor="middle" class="d">不汇总每次删除的返回值</text>
+        <path d="M690 385 H850" class="e"/><text x="735" y="374" class="d">没有</text>
+        <path d="M580 445 V465" class="e"/><text x="592" y="461" class="d">有</text>
+
+        <rect x="325" y="465" width="510" height="90" class="b" fill="#eaf3fb"/>
+        <text x="580" y="494" text-anchor="middle" class="t">③ RemoveFieldWatch</text>
+        <text x="580" y="518" text-anchor="middle" class="d">传入字段三元组、目标 Watcher、clearCache = false</text>
+        <text x="580" y="540" text-anchor="middle" class="d">先检查字段元数据，再按实体类型分流</text>
+        <path d="M580 555 V570" class="join"/>
+        <path d="M580 570 H300 V590" class="e"/>
+        <path d="M580 570 H860 V590" class="e"/>
+
+        <rect x="65" y="590" width="470" height="90" class="b" fill="#eff7e7"/>
+        <text x="300" y="619" text-anchor="middle" class="t">实体字段：RemoveEntityFieldWatch</text>
+        <text x="300" y="643" text-anchor="middle" class="d">按三元组查已有 watchInfo，不存在时不创建</text>
+        <text x="300" y="665" text-anchor="middle" class="s">例如：GPU 3 + 温度</text>
+        <rect x="625" y="590" width="470" height="90" class="b" fill="#eff7e7"/>
+        <text x="860" y="619" text-anchor="middle" class="t">全局字段：RemoveGlobalFieldWatch</text>
+        <text x="860" y="643" text-anchor="middle" class="d">查找该全局字段已有的 watchInfo</text>
+        <text x="860" y="665" text-anchor="middle" class="s">entityGroupId = DCGM_FE_NONE</text>
+        <path d="M300 680 V700 H580 V720" class="e"/>
+        <path d="M860 680 V700 H580" class="join"/>
+
+        <rect x="325" y="720" width="510" height="90" class="b" fill="#eff7e7"/>
+        <text x="580" y="749" text-anchor="middle" class="t">④ RemoveWatcher</text>
+        <text x="580" y="773" text-anchor="middle" class="d">遍历当前 watchInfo 内的 watchers 列表</text>
+        <text x="580" y="795" text-anchor="middle" class="d">比较 Watcher 类型和 connectionId</text>
+        <path d="M580 810 V830" class="e"/>
+
+        <path d="M580 830 L690 890 L580 950 L470 890 Z" fill="#fff4e3" stroke="#9babb8" stroke-width="1.3"/>
+        <text x="580" y="883" text-anchor="middle" class="t">找到目标</text>
+        <text x="580" y="906" text-anchor="middle" class="t">Watcher？</text>
+        <rect x="30" y="850" width="330" height="80" class="b" fill="#eaf3fb"/>
+        <text x="195" y="880" text-anchor="middle" class="t">没有：不移除其他 Watcher</text>
+        <text x="195" y="904" text-anchor="middle" class="d">本条处理结束，回到 A</text>
+        <path d="M470 890 H360" class="e"/><text x="408" y="879" class="d">否</text>
+        <path d="M580 950 V970" class="e"/><text x="592" y="966" class="d">是</text>
+
+        <rect x="325" y="970" width="510" height="85" class="b" fill="#eff7e7"/>
+        <text x="580" y="999" text-anchor="middle" class="t">⑤ 从 watchers 列表删除目标 Watcher</text>
+        <text x="580" y="1023" text-anchor="middle" class="d">更新 generation，并调用 UpdateWatchFromWatchers</text>
+        <path d="M580 1055 V1075" class="e"/>
+
+        <path d="M580 1075 L690 1135 L580 1195 L470 1135 Z" fill="#fff4e3" stroke="#9babb8" stroke-width="1.3"/>
+        <text x="580" y="1128" text-anchor="middle" class="t">还有其他</text>
+        <text x="580" y="1151" text-anchor="middle" class="t">Watcher？</text>
+        <rect x="30" y="1095" width="330" height="80" class="b" fill="#eff7e7"/>
+        <text x="195" y="1125" text-anchor="middle" class="t">有：保留此项监控</text>
+        <text x="195" y="1149" text-anchor="middle" class="d">参数按剩余 Watcher 汇总；回到 A</text>
+        <path d="M470 1135 H360" class="e"/><text x="408" y="1124" class="d">有</text>
+        <path d="M580 1195 V1215" class="e"/><text x="592" y="1211" class="d">无</text>
+
+        <rect x="325" y="1215" width="510" height="105" class="b" fill="#eff7e7"/>
+        <text x="580" y="1244" text-anchor="middle" class="t">⑥ 最后一个 Watcher：停止此项监控</text>
+        <text x="580" y="1268" text-anchor="middle" class="d">设置 isWatched = 0；符合条件时 NvmlPostWatch</text>
+        <text x="580" y="1292" text-anchor="middle" class="d">返回调用方，执行 ClearWatchInfo(watchInfo, 0)</text>
+        <path d="M580 1320 V1340" class="e"/>
+
+        <rect x="325" y="1340" width="510" height="90" class="b" fill="#eaf3fb"/>
+        <text x="580" y="1369" text-anchor="middle" class="t">保留表项和缓存；本条处理结束</text>
+        <text x="580" y="1393" text-anchor="middle" class="d">不从哈希表删除条目；此次不主动销毁 timeSeries</text>
+        <text x="580" y="1416" text-anchor="middle" class="d">继续处理下一个 watchInfo，回到 A</text>
+        <text x="20" y="1490" class="s">“回到 A”表示继续外层循环；每条处理还可能有 Switch/GPM 辅助逻辑，见下方说明。</text>
+        <text x="20" y="1514" class="s">字段元数据无效、实体参数无效或找不到 watchInfo 时会提前返回该次调用，外层仍继续遍历。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>读图时注意</h2>
+    <table>
+      <thead><tr><th>问题</th><th>答案</th></tr></thead>
+      <tbody>
+        <tr><td>如何找到连接对应的 Watch？</td><td>遍历全部 <code>watchInfo</code>，逐个检查内部的 <code>watchers</code>；哈希表并不是按连接 ID 索引。</td></tr>
+        <tr><td>Watcher 如何匹配？</td><td><code>watcherType</code> 和 <code>connectionId</code> 都必须相等。断连后保留的 Watcher 使用 <code>DCGM_CONNECTION_ID_NONE</code>，不匹配该真实连接。</td></tr>
+        <tr><td>还有其他 Watcher？</td><td>保留该字段监控，按剩余 Watcher 汇总参数；如果没有剩余 Watcher，才停止该项监控并重置状态。</td></tr>
+        <tr><td>缓存样本立即删除吗？</td><td>这条断连路径传入 <code>clearCache = false</code>，不主动销毁时序缓存；不代表样本永久保留。</td></tr>
+      </tbody>
+    </table>
+    <div class="warning"><strong>源码边界：</strong>Switch 实体在查找条目前还有辅助移除；支持 GPM 的实体字段在处理 Watcher 后还会调用 GPM 移除，即使没有匹配到目标 Watcher 也可能执行。<code>OnConnectionRemoveImpl</code> 不检查各次 <code>RemoveFieldWatch</code> 的返回值，因此图中的“继续”不表示每一项一定清理成功。</div>
+  </section>
+
+  <section>
+    <h2>源码入口</h2>
+    <p><a href="../DCGM/dcgmlib/src/DcgmCacheManager.cpp">DcgmCacheManager.cpp</a>：<code>OnConnectionRemoveImpl</code>、<code>GetAllWatchObjects</code>、<code>RemoveFieldWatch</code>、<code>RemoveEntityFieldWatch</code>、<code>RemoveGlobalFieldWatch</code>、<code>RemoveWatcher</code> 和 <code>ClearWatchInfo</code>。</p>
+    <p><a href="../DCGM/common/DcgmWatcher.cpp">DcgmWatcher.cpp</a>：<code>operator==</code> 比较 Watcher 类型与连接 ID。</p>
+  </section>
+</body>
+</html>

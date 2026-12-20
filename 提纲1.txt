@@ -1,0 +1,83 @@
+
+DCGM Core 业务架构图
+围绕 DcgmModuleCore 的职责边界、业务能力、初始化关系和关键业务流
+
+1. 文档定位与阅读结论
+本页用于向架构、产品和开发人员说明系统“做什么、由谁负责、信息如何流动”。具体类字段、接口参数和缓存配额等代码细节继续由现有 Markdown 字典记录，本页不重复展开代码。
+
+核心结论：DcgmModuleCore 是 DCGM Host Engine 的常驻核心业务入口，不是数据采集器和不等同于缓存器。它负责接收 Core 子请求、校验协议版本、编排内部管理器、并把结果组装回响应。
+
+
+2. DCGM core module 总览
+
+内容是： 
+Core 成员与外部依赖绑定
+Core 成员	初始化来源 / 绑定方式	架构职责
+m_cacheManager	Host Engine 持有真实 DcgmCacheManager，通过 AsAnyPtr() 将非拥有型类型擦除接口传给 Initialize()。	访问字段 Watch、采集、缓存及 GPU 状态等能力；不意味着底层硬件接口已跨厂商抽象。
+m_groupManager	Host Engine 创建 DcgmGroupManager，通过 SetGroupManager() 注入。	Core 解析组请求并编排实体组操作；组成员状态由 Group Manager 管理。
+m_processMsgCB	构造时绑定 dcgm_core_process_message，再写入 Host Engine 模块表的 msgCB。	连接通用模块路由与 Core 的 ProcessMessage() 入口。
+
+
+3. Core 的业务能力地图
+内容是：
+实体与分组
+创建、查询、销毁实体组；添加、移除成员；解析默认组别名；建立组与连接的生命周期关系。
+
+核心类：DcgmGroupManager、DcgmGroupInfo
+
+字段数据与缓存
+建立或取消字段 Watch；强制采集；查询最新值、实时值、历史值；清空缓存；汇总字段数据。
+
+核心类：DcgmCacheManager、DcgmWatchTable
+
+设备与拓扑
+查询 GPU 状态、GPU 列表、芯片架构、MIG 层级、拓扑亲和性；查询或设置 NVLink 状态。
+
+数据来源：Cache Manager、Host Engine、NvSwitch 模块
+
+Field Group 与 Job/PID
+维护字段组合；查询字段摘要；获取进程和 PID 信息；支持 Job 统计生命周期。
+
+核心协作：DcgmFieldGroupManager、DcgmHostEngineHandler（Job 记录）、DcgmAccountingManager（进程统计）
+
+模块与运行状态
+查询模块状态、健康状态、环境信息；模块禁用、可重载标记；暂停、恢复和驱动重新绑定。
+
+核心协作：DcgmHostEngineHandler
+
+MIG / 注入与诊断
+创建或删除 MIG 实体；查询 MIG Profile；在编译支持注入功能时提供测试/诊断接口。
+
+核心协作：DcgmMigManager、Injection Manager
+
+
+4. DcgmModule初始化
+
+使用 DcgmCoreModule 初始化1.html 内容填充这部分
+
+5. 请求处理主链路
+
+使用 请求处理主链路1.html 
+
+6 实体组操作
+内容如下：
+add 操作，使用 实体组操作add1.html 内容填充
+del 操作，使用 实体组操作del1.html 内容填充
+
+7 获取最新的值
+内容用 获取最新的值1.html 填充
+
+8 watch 操作
+内容如下：
+add 操作：
+ hostengine 级别： 使用 新增watch1_Host Engine_ WatchFieldGroup.html 内容填充
+ cache manager 级别： 使用 新增watch1_AddEntityFieldWatch.html 内容填充
+
+del 操作:
+  hostengine 级别： 以ConnetId 为线索，删除该连接相关的的 group, field group, cachenanager 资源
+                   遍历 各个 module, 删除 该连接请求信息相关的 资源
+  cache manager 级别： 使用 del_watch1.html 内容填充
+  
+
+
+

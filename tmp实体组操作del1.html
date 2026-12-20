@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCGM 实体组删除流程</title>
+  <style>
+    :root { --ink:#192838; --muted:#526577; --line:#d5e0e8; }
+    * { box-sizing:border-box; }
+    body { max-width:1200px; margin:auto; padding:34px 28px 60px; color:var(--ink); background:#fff; font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif; }
+    h1 { margin:0; font-size:2rem; line-height:1.3; }
+    h2 { margin:42px 0 12px; padding-bottom:8px; border-bottom:2px solid var(--line); font-size:1.45rem; }
+    h3 { margin:22px 0 8px; }
+    p { margin:9px 0; }
+    a { color:#1769aa; }
+    code { padding:2px 4px; background:#f0f4f7; border-radius:4px; font:0.91em Consolas,monospace; }
+    .subtitle,.small { color:var(--muted); }
+    .notice { margin:18px 0; padding:13px 18px; border-left:4px solid #76b900; background:#f5faef; }
+    .diagram { overflow-x:auto; padding:14px; margin:16px 0; border:1px solid var(--line); border-radius:10px; background:#fbfcfe; }
+    .diagram svg { width:100%; min-width:850px; height:auto; display:block; }
+    table { width:100%; border-collapse:collapse; margin:14px 0; }
+    th,td { border:1px solid var(--line); padding:9px 11px; text-align:left; vertical-align:top; }
+    th { background:#f0f4f7; }
+    ul { padding-left:22px; }
+    @media (max-width:760px) { body { padding:22px 14px 45px; } }
+    @media print { body { max-width:none; padding:0; } .diagram { break-inside:avoid; } .diagram svg { min-width:0; } a { color:inherit; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>DCGM 实体组删除流程</h1>
+    <p class="subtitle">从 dcgmGroupDestroy 到 RemoveGroup，以及连接断开后的清理路径</p>
+    <div class="notice"><strong>核心结论：</strong>删除的是 DCGM 中的逻辑组对象和组表记录，并通知已注册的订阅者；它不删除 GPU 或其他底层实体。</div>
+  </header>
+
+  <section>
+    <h2>1. 客户端主动删除组：端到端流程</h2>
+    <p>请求沿 Core 模块路由进入；Core 检查 ID 和默认组保护，Group Manager 删除组并触发回调，最后 API 检查两层状态。</p>
+    <div class="diagram" role="img" aria-label="客户端主动销毁实体组的请求和返回流程">
+      <svg viewBox="0 0 1080 330" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow1" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 14px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#192838}.d{font:12px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#arrow1)}</style>
+        <rect x="20" y="35" width="180" height="90" class="b" fill="#eaf3fb"/><text x="110" y="67" text-anchor="middle" class="t">客户端发起删除</text><text x="110" y="90" text-anchor="middle" class="d">dcgmGroupDestroy</text><text x="110" y="109" text-anchor="middle" class="d">输入：handle、groupId</text>
+        <rect x="235" y="35" width="180" height="90" class="b" fill="#eaf3fb"/><text x="325" y="67" text-anchor="middle" class="t">封装并发送消息</text><text x="325" y="90" text-anchor="middle" class="d">Core / GROUP_DESTROY</text><text x="325" y="109" text-anchor="middle" class="d">远程 IPC 或嵌入式</text>
+        <rect x="450" y="35" width="180" height="90" class="b" fill="#fff4e3"/><text x="540" y="67" text-anchor="middle" class="t">Host Engine 路由</text><text x="540" y="90" text-anchor="middle" class="d">ProcessModuleCommand</text><text x="540" y="109" text-anchor="middle" class="d">SendModuleMessage / msgCB</text>
+        <rect x="665" y="35" width="180" height="90" class="b" fill="#f1edfc"/><text x="755" y="67" text-anchor="middle" class="t">Core 消息分发</text><text x="755" y="90" text-anchor="middle" class="d">ProcessMessage</text><text x="755" y="109" text-anchor="middle" class="d">→ ProcessGroupDestroy</text>
+        <rect x="880" y="35" width="180" height="90" class="b" fill="#f1edfc"/><text x="970" y="67" text-anchor="middle" class="t">版本与组 ID 检查</text><text x="970" y="90" text-anchor="middle" class="d">转换默认组别名</text><text x="970" y="109" text-anchor="middle" class="d">拒绝系统默认组</text>
+        <path d="M200 80 L235 80" class="e"/><path d="M415 80 L450 80" class="e"/><path d="M630 80 L665 80" class="e"/><path d="M845 80 L880 80" class="e"/>
+        <rect x="835" y="190" width="225" height="84" class="b" fill="#eff7e7"/><text x="947" y="220" text-anchor="middle" class="t">Group Manager</text><text x="947" y="243" text-anchor="middle" class="d">RemoveGroup(groupId)</text><text x="947" y="262" text-anchor="middle" class="d">删除组记录并调用订阅回调</text>
+        <rect x="560" y="190" width="225" height="84" class="b" fill="#f1edfc"/><text x="672" y="220" text-anchor="middle" class="t">Core 写入结果</text><text x="672" y="243" text-anchor="middle" class="d">业务状态写入 msg.gd.cmdRet</text><text x="672" y="262" text-anchor="middle" class="d">版本错误直接返回外层</text>
+        <rect x="285" y="190" width="225" height="84" class="b" fill="#eaf3fb"/><text x="397" y="220" text-anchor="middle" class="t">API 检查两层状态</text><text x="397" y="243" text-anchor="middle" class="d">先检查外层处理结果</text><text x="397" y="262" text-anchor="middle" class="d">再检查 cmdRet</text>
+        <rect x="20" y="190" width="215" height="84" class="b" fill="#eff7e7"/><text x="127" y="220" text-anchor="middle" class="t">返回客户端</text><text x="127" y="243" text-anchor="middle" class="d">成功或相应错误码</text>
+        <path d="M970 125 L970 190" class="e"/><path d="M835 232 L785 232" class="e"/><path d="M560 232 L510 232" class="e"/><path d="M285 232 L235 232" class="e"/>
+      </svg>
+    </div>
+    <p class="small">图中画的是正常请求路径；组 ID 无效或属于系统默认组时，Core 不调用 RemoveGroup，而是将错误写入业务状态。</p>
+  </section>
+
+  <section>
+    <h2>2. RemoveGroup 内部：删除和回调发生在同一把锁内</h2>
+    <div class="diagram" role="img" aria-label="RemoveGroup 组表查找、删除及回调顺序">
+      <svg viewBox="0 0 1080 370" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 14px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#192838}.d{font:12px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#arrow2)}</style>
+        <rect x="20" y="30" width="165" height="80" class="b" fill="#fff4e3"/><text x="102" y="61" text-anchor="middle" class="t">获取 Group 锁</text><text x="102" y="86" text-anchor="middle" class="d">退出时自动释放</text>
+        <rect x="220" y="30" width="165" height="80" class="b" fill="#eaf3fb"/><text x="302" y="61" text-anchor="middle" class="t">查找 groupId</text><text x="302" y="86" text-anchor="middle" class="d">mGroupIdMap</text>
+        <rect x="420" y="30" width="190" height="80" class="b" fill="#eff7e7"/><text x="515" y="61" text-anchor="middle" class="t">释放 GroupInfo</text><text x="515" y="86" text-anchor="middle" class="d">清除组内实体列表</text>
+        <rect x="645" y="30" width="190" height="80" class="b" fill="#eff7e7"/><text x="740" y="61" text-anchor="middle" class="t">删除组表项</text><text x="740" y="86" text-anchor="middle" class="d">mNumGroups 减一</text>
+        <rect x="870" y="30" width="190" height="80" class="b" fill="#f1edfc"/><text x="965" y="61" text-anchor="middle" class="t">逐个调用删除回调</text><text x="965" y="86" text-anchor="middle" class="d">传递 groupId、userData</text>
+        <path d="M185 70 L220 70" class="e"/><path d="M385 70 L420 70" class="e"/><path d="M610 70 L645 70" class="e"/><path d="M835 70 L870 70" class="e"/>
+        <rect x="150" y="185" width="300" height="80" class="b" fill="#fff0ee"/><text x="300" y="216" text-anchor="middle" class="t">ID 不存在</text><text x="300" y="241" text-anchor="middle" class="d">DCGM_ST_NOT_CONFIGURED</text>
+        <rect x="490" y="185" width="300" height="80" class="b" fill="#fff0ee"/><text x="640" y="216" text-anchor="middle" class="t">组表项指针为空</text><text x="640" y="241" text-anchor="middle" class="d">DCGM_ST_GENERIC_ERROR</text>
+        <rect x="830" y="185" width="230" height="80" class="b" fill="#eff7e7"/><text x="945" y="216" text-anchor="middle" class="t">回调完成</text><text x="945" y="241" text-anchor="middle" class="d">返回 DCGM_ST_OK</text>
+        <path d="M300 110 L300 185" class="e"/><path d="M360 110 L360 145 L640 145 L640 185" class="e"/><path d="M965 110 L965 185" class="e"/>
+        <text x="20" y="320" class="d">时序：组表已删除 → 执行回调 → RemoveGroup 返回并解锁；不可假设回调是在锁外运行。</text>
+        <text x="20" y="343" class="d">校验 groupId 与实际删除分别加锁：并发删除时，RemoveGroup 仍可能再次发现组不存在。</text>
+      </svg>
+    </div>
+    <p class="small">GroupInfo 析构清理的是该组保存的实体列表，不是销毁底层设备。删除单个组不会在该函数中直接删除 Cache Manager 的全部字段缓存。</p>
+  </section>
+
+  <section>
+    <h2>3. 组删除事件如何通知其他模块？</h2>
+    <div class="diagram" role="img" aria-label="组删除回调到模块的通知链">
+      <svg viewBox="0 0 1080 175" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow3" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 14px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#192838}.d{font:12px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#arrow3)}</style>
+        <rect x="20" y="35" width="185" height="85" class="b" fill="#eff7e7"/><text x="112" y="67" text-anchor="middle" class="t">RemoveGroup</text><text x="112" y="93" text-anchor="middle" class="d">执行已注册的删除回调</text>
+        <rect x="245" y="35" width="205" height="85" class="b" fill="#fff4e3"/><text x="347" y="67" text-anchor="middle" class="t">Host Engine 回调</text><text x="347" y="93" text-anchor="middle" class="d">HostEngineOnGroupEventCB</text>
+        <rect x="490" y="35" width="235" height="85" class="b" fill="#fff4e3"/><text x="607" y="67" text-anchor="middle" class="t">OnGroupRemove</text><text x="607" y="93" text-anchor="middle" class="d">构造 GROUP_REMOVED 消息</text>
+        <rect x="765" y="35" width="295" height="85" class="b" fill="#eaf3fb"/><text x="912" y="67" text-anchor="middle" class="t">发送给当前有实例的模块</text><text x="912" y="93" text-anchor="middle" class="d">例：Health 清除对应组的健康监控状态</text>
+        <path d="M205 77 L245 77" class="e"/><path d="M450 77 L490 77" class="e"/><path d="M725 77 L765 77" class="e"/>
+        <text x="20" y="153" class="d">回调由 Host Engine 初始化时注册；这里遍历当前存在的模块实例，不会为发送该通知而加载未加载模块。</text>
+      </svg>
+    </div>
+    <p>例如 Health 模块处理 <code>GROUP_REMOVED</code> 后，会删除该组的健康监控状态。Host Engine 的这个通知循环没有检查各模块 <code>SendModuleMessage</code> 的返回值，因此不能把组删除成功理解为所有模块都确认处理成功。</p>
+  </section>
+
+  <section>
+    <h2>4. 客户端断开：自动清理该连接创建的普通组</h2>
+    <div class="diagram" role="img" aria-label="客户端连接断开后按连接删除组的流程">
+      <svg viewBox="0 0 1080 255" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow4" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 14px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#192838}.d{font:12px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#arrow4)}</style>
+        <rect x="20" y="35" width="195" height="85" class="b" fill="#eaf3fb"/><text x="117" y="67" text-anchor="middle" class="t">客户端断开</text><text x="117" y="93" text-anchor="middle" class="d">Host Engine 接收连接事件</text>
+        <rect x="255" y="35" width="225" height="85" class="b" fill="#fff4e3"/><text x="367" y="67" text-anchor="middle" class="t">Group Manager 清理</text><text x="367" y="93" text-anchor="middle" class="d">OnConnectionRemove</text>
+        <rect x="520" y="35" width="245" height="85" class="b" fill="#eff7e7"/><text x="642" y="67" text-anchor="middle" class="t">加锁扫描并收集组 ID</text><text x="642" y="93" text-anchor="middle" class="d">连接 ID 相同的组进入待删除列表</text>
+        <rect x="805" y="35" width="255" height="85" class="b" fill="#f1edfc"/><text x="932" y="67" text-anchor="middle" class="t">先解锁，再逐个删除</text><text x="932" y="93" text-anchor="middle" class="d">每个 RemoveGroup 再加锁并通知</text>
+        <path d="M215 77 L255 77" class="e"/><path d="M480 77 L520 77" class="e"/><path d="M765 77 L805 77" class="e"/>
+        <rect x="805" y="165" width="255" height="65" class="b" fill="#eaf3fb"/><text x="932" y="191" text-anchor="middle" class="t">继续其他断连清理</text><text x="932" y="212" text-anchor="middle" class="d">Field Group、Cache Watch、模块断连通知</text>
+        <path d="M932 120 L932 165" class="e"/>
+        <text x="20" y="190" class="d">persistAfterDisconnect 创建的组归属 NONE，不按原连接 ID 清理。</text>
+        <text x="20" y="213" class="d">单组删除失败会记录日志并继续清理其他组，批量清理函数仍返回 OK。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 失败与边界速查</h2>
+    <table>
+      <thead><tr><th>场景</th><th>当前实现的结果</th></tr></thead>
+      <tbody>
+        <tr><td>消息版本不匹配</td><td>Core 直接返回版本错误，属于外层处理状态。</td></tr>
+        <tr><td>组 ID 未配置 / 不存在</td><td>Core 验证失败时设置 <code>cmdRet = DCGM_ST_NOT_CONFIGURED</code>；并发情况下 RemoveGroup 内再次查找也可能返回该状态。</td></tr>
+        <tr><td>系统默认 GPU 或 NVSwitch 组</td><td>Core 先将默认别名转换为实际 ID，再拒绝通过普通销毁请求删除，业务状态为 <code>DCGM_ST_NOT_CONFIGURED</code>。这是 Core 请求路径的保护。</td></tr>
+        <tr><td>组表对应指针为空</td><td><code>RemoveGroup</code> 返回 <code>DCGM_ST_GENERIC_ERROR</code>，不执行删除和回调。</td></tr>
+        <tr><td>组关联的设备属性</td><td>删除逻辑组不删除实体，已作用于实体的属性不会因组删除自动撤销；各模块的组级状态按其通知处理逻辑清理。</td></tr>
+        <tr><td>组删除通知与客户端断连通知</td><td>它们是两种不同的消息。断连清理每个组时可触发组删除通知，之后 Host Engine 还会广播客户端断连消息。</td></tr>
+        <tr><td>连接归属</td><td>连接归属用于断连批量清理；当前 <code>ProcessGroupDestroy</code> 与 <code>RemoveGroup</code> 路径本身没有比较请求连接与创建连接，不能把连接归属等同于此处的所有权校验。</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h2>6. 与创建流程对照</h2>
+    <div class="notice">
+      <p><strong>创建：</strong>分配 ID → 临时构造 GroupInfo → 按类型填充 → 成功后加入组表。</p>
+      <p><strong>删除：</strong>查找组表 → 释放 GroupInfo → 删除组表项并减少计数 → 在锁内触发删除回调 → 返回结果。</p>
+      <p>结合 <a href="./实体组创建1.html">实体组创建流程图</a> 阅读，可以看到完整的组生命周期。</p>
+    </div>
+  </section>
+
+  <section class="small">
+    <h2>源码索引</h2>
+    <ul>
+      <li><a href="../DCGM/dcgmlib/src/DcgmApi.cpp">DcgmApi.cpp</a>：<code>tsapiEngineGroupDestroy</code>、消息封装和双层状态。</li>
+      <li><a href="../DCGM/modules/core/DcgmModuleCore.cpp">DcgmModuleCore.cpp</a>：<code>ProcessGroupDestroy</code>、版本检查及默认组保护。</li>
+      <li><a href="../DCGM/dcgmlib/src/DcgmGroupManager.inl">DcgmGroupManager.inl</a>：<code>RemoveGroup</code>、按连接清理及默认组 ID 转换。</li>
+      <li><a href="../DCGM/dcgmlib/src/DcgmHostEngineHandler.cpp">DcgmHostEngineHandler.cpp</a>：连接断开处理、组删除回调和模块通知。</li>
+      <li><a href="../DCGM/modules/health/DcgmModuleHealth.cpp">DcgmModuleHealth.cpp</a>、<a href="../DCGM/modules/health/DcgmHealthWatch.cpp">DcgmHealthWatch.cpp</a>：Health 模块接收组删除并清理组状态的示例。</li>
+      <li><a href="../DCGM/dcgmlib/dcgm_agent.h">dcgm_agent.h</a>：公开 API 文档和删除逻辑组的语义。</li>
+    </ul>
+  </section>
+</body>
+</html>

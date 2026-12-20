@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DCGM 获取最新字段值：简化流程</title>
+  <style>
+    * { box-sizing:border-box; }
+    body { max-width:1100px; margin:auto; padding:36px 26px 60px; color:#192838; font:16px/1.7 "Segoe UI","Microsoft YaHei",sans-serif; }
+    h1 { margin:0; font-size:2rem; }
+    h2 { margin:32px 0 12px; }
+    p { margin:10px 0; }
+    code { padding:2px 4px; background:#eef3f6; border-radius:4px; font:0.92em Consolas,monospace; }
+    a { color:#1769aa; }
+    .subtitle { color:#526577; }
+    .notice { margin:20px 0; padding:14px 18px; border-left:4px solid #76b900; background:#f5faef; }
+    .diagram { overflow-x:auto; padding:16px; border:1px solid #d5e0e8; border-radius:10px; background:#fbfcfe; }
+    svg { display:block; width:100%; min-width:850px; height:auto; }
+    .cards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; }
+    .card { padding:13px 15px; border:1px solid #d5e0e8; border-radius:8px; overflow-wrap:anywhere; }
+    .card strong { display:block; margin-bottom:5px; }
+    @media (max-width:760px) { body { padding:22px 14px; } .cards { grid-template-columns:1fr; } }
+    @media print { body { max-width:none; padding:0; } svg { min-width:0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>获取最新字段值：简化流程</h1>
+    <p class="subtitle">围绕 DcgmModuleCore::ProcessEntitiesGetLatestValuesImpl</p>
+    <div class="notice"><strong>一句话：</strong>先确定“查哪些实体、哪些字段”，再由 Cache Manager 获取最新值，最后由 Core 整理并返回。</div>
+  </header>
+
+  <section>
+    <h2>业务流程图</h2>
+    <div class="diagram" role="img" aria-label="获取最新字段值的简化业务流程：确定实体、确定字段、读取缓存或实时值、返回结果">
+      <svg viewBox="0 0 1200 310" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto"><path d="M0,0 L0,6 L9,3 z" fill="#536b7c"/></marker></defs>
+        <style>.b{rx:9;stroke:#9babb8;stroke-width:1.3}.t{font:bold 14px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#192838}.d{font:12px 'Segoe UI','Microsoft YaHei',sans-serif;fill:#354d5e}.e{stroke:#536b7c;stroke-width:2;fill:none;marker-end:url(#arrow)}</style>
+        <rect x="20" y="105" width="140" height="80" class="b" fill="#eaf3fb"/><text x="90" y="136" text-anchor="middle" class="t">接收查询请求</text><text x="90" y="159" text-anchor="middle" class="d">检查消息版本</text>
+        <rect x="190" y="105" width="145" height="80" class="b" fill="#f1edfc"/><text x="262" y="136" text-anchor="middle" class="t">确定实体</text><text x="262" y="159" text-anchor="middle" class="d">直接指定或从组获取</text>
+        <rect x="365" y="105" width="145" height="80" class="b" fill="#f1edfc"/><text x="437" y="136" text-anchor="middle" class="t">确定字段</text><text x="437" y="159" text-anchor="middle" class="d">直接指定或从字段组获取</text>
+        <path d="M590 95 L645 145 L590 195 L535 145 Z" fill="#fff4e3" stroke="#9babb8" stroke-width="1.3"/><text x="590" y="140" text-anchor="middle" class="t">LIVE_DATA</text><text x="590" y="159" text-anchor="middle" class="d">是否设置？</text>
+        <rect x="700" y="30" width="295" height="80" class="b" fill="#eff7e7"/><text x="847" y="60" text-anchor="middle" class="t">是：实时查询</text><text x="847" y="85" text-anchor="middle" class="d">GetMultipleLatestLiveSamples</text>
+        <rect x="700" y="180" width="295" height="80" class="b" fill="#eff7e7"/><text x="847" y="210" text-anchor="middle" class="t">否：查询最新缓存值</text><text x="847" y="235" text-anchor="middle" class="d">GetMultipleLatestSamples</text>
+        <rect x="1030" y="105" width="150" height="80" class="b" fill="#eaf3fb"/><text x="1105" y="136" text-anchor="middle" class="t">整理并返回</text><text x="1105" y="159" text-anchor="middle" class="d">字段值与处理状态</text>
+        <path d="M160 145 L190 145" class="e"/><path d="M335 145 L365 145" class="e"/><path d="M510 145 L535 145" class="e"/>
+        <path d="M590 95 L590 70 L700 70" class="e"/><path d="M590 195 L590 220 L700 220" class="e"/>
+        <path d="M995 70 L1010 70 L1010 130 L1030 130" class="e"/><path d="M995 220 L1010 220 L1010 160 L1030 160" class="e"/>
+        <text x="20" y="292" class="d">两个查询分支均由 Cache Manager 执行；查询失败时返回错误状态，成功后整理响应。</text>
+      </svg>
+    </div>
+  </section>
+
+  <section>
+    <h2>四个关键步骤</h2>
+    <div class="cards">
+      <div class="card"><strong>1. 确定实体</strong>直接使用请求中的实体列表；否则通过 Group Manager 查询组内实体。</div>
+      <div class="card"><strong>2. 确定字段</strong>直接使用请求中的字段列表；否则通过 Field Group Manager 查询字段组。</div>
+      <div class="card"><strong>3. 获取最新值</strong>未设置 <code>LIVE_DATA</code>：调用 <code>GetMultipleLatestSamples</code>；设置后：调用 <code>GetMultipleLatestLiveSamples</code>。</div>
+      <div class="card"><strong>4. 返回结果</strong>Core 检查结果和响应容量，成功后将字段值写入响应消息。</div>
+    </div>
+    <p class="subtitle">简图省略了版本、数量上限和空组等具体错误分支；遇到错误时请求会提前结束。</p>
+  </section>
+
+  <section>
+    <h2>对应源码</h2>
+    <p>V4 子命令处理入口：<a href="../DCGM/modules/core/DcgmModuleCore.cpp">DcgmModuleCore.cpp</a> 中的 <code>ProcessEntitiesGetLatestValuesV4</code>；主要逻辑在同文件的 <code>ProcessEntitiesGetLatestValuesImpl</code>。</p>
+    <p>公开接口包括按组查询的 <code>dcgmGetLatestValues_v2</code>，以及可按实体列表查询缓存或实时值的 <code>dcgmEntitiesGetLatestValues</code>；参见 <a href="../DCGM/dcgmlib/dcgm_agent.h">dcgm_agent.h</a>。</p>
+  </section>
+</body>
+</html>
